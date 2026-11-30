@@ -75,6 +75,13 @@ fun OwnerRoomBedManagementScreen(
     var editingRoom by remember { mutableStateOf<Room?>(null) }
     var showBedDialog by remember { mutableStateOf(false) }
 
+    // FIX: Load the owner's bookings whenever Room & Bed Management opens.
+    // This ensures current occupant requests are available here even when
+    // the owner has not opened the Booking Requests screen.
+    LaunchedEffect(Unit) {
+        bookingViewModel.observeOwnerBookings()
+    }
+
     LaunchedEffect(selectedProperty?.id) {
         selectedProperty?.let {
             selectedRoom = null
@@ -86,6 +93,7 @@ fun OwnerRoomBedManagementScreen(
     LaunchedEffect(selectedRoom?.id, selectedProperty?.id) {
         val property = selectedProperty
         val room = selectedRoom
+
         if (property != null && room != null) {
             roomBedViewModel.observeBeds(property.id, room.id)
         }
@@ -131,10 +139,13 @@ fun OwnerRoomBedManagementScreen(
                         when {
                             selectedBed != null ->
                                 "Bed ${selectedBed?.bedNumber}"
+
                             selectedRoom != null ->
                                 "Room ${selectedRoom?.roomNumber}"
+
                             selectedProperty != null ->
                                 "Rooms & Beds"
+
                             else ->
                                 "Room & Bed Management"
                         }
@@ -170,6 +181,7 @@ fun OwnerRoomBedManagementScreen(
                         "Choose a property",
                         style = MaterialTheme.typography.titleLarge
                     )
+
                     Text(
                         "Select the property whose rooms and beds you want to manage.",
                         style = MaterialTheme.typography.bodyMedium
@@ -221,6 +233,7 @@ fun OwnerRoomBedManagementScreen(
                         selectedProperty?.propertyName.orEmpty(),
                         style = MaterialTheme.typography.titleLarge
                     )
+
                     Text("Rooms: ${rooms.size}")
 
                     Button(
@@ -251,6 +264,7 @@ fun OwnerRoomBedManagementScreen(
                                             "Room ${room.roomNumber}",
                                             style = MaterialTheme.typography.titleMedium
                                         )
+
                                         Text("${room.roomType} • ${room.floor}")
                                         Text("Capacity: ${room.capacity}")
 
@@ -262,7 +276,9 @@ fun OwnerRoomBedManagementScreen(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Button(
-                                                onClick = { selectedRoom = room }
+                                                onClick = {
+                                                    selectedRoom = room
+                                                }
                                             ) {
                                                 Text("Manage beds")
                                             }
@@ -305,10 +321,12 @@ fun OwnerRoomBedManagementScreen(
                         "${selectedProperty?.propertyName} • Room ${room.roomNumber}",
                         style = MaterialTheme.typography.bodyMedium
                     )
+
                     Text(
                         "Bed ${bed.bedNumber}",
                         style = MaterialTheme.typography.titleLarge
                     )
+
                     Text("Status: ${bed.status}")
                     Text("Monthly rent: ₹${bed.monthlyRent.toInt()}")
 
@@ -321,11 +339,26 @@ fun OwnerRoomBedManagementScreen(
                         style = MaterialTheme.typography.titleMedium
                     )
 
-                    if (bedBookings.isEmpty()) {
-                        Text("No active approved booking for this bed.")
-                    } else {
-                        bedBookings.forEach { booking ->
-                            CurrentOccupantRequestCard(booking)
+                    when {
+                        bookingState.isLoading -> {
+                            CircularProgressIndicator()
+                        }
+
+                        bookingState.error != null -> {
+                            Text(
+                                bookingState.error.orEmpty(),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
+                        bedBookings.isEmpty() -> {
+                            Text("No active approved booking for this bed.")
+                        }
+
+                        else -> {
+                            bedBookings.forEach { booking ->
+                                CurrentOccupantRequestCard(booking)
+                            }
                         }
                     }
 
@@ -335,6 +368,7 @@ fun OwnerRoomBedManagementScreen(
                         "New Bed Requests",
                         style = MaterialTheme.typography.titleMedium
                     )
+
                     Text(
                         "These are inquiries only. They do not reserve or lock this bed.",
                         style = MaterialTheme.typography.bodySmall
@@ -381,10 +415,12 @@ fun OwnerRoomBedManagementScreen(
                         selectedProperty?.propertyName.orEmpty(),
                         style = MaterialTheme.typography.bodyMedium
                     )
+
                     Text(
                         "Room ${room.roomNumber}",
                         style = MaterialTheme.typography.titleLarge
                     )
+
                     Text("${room.roomType} • ${room.floor}")
                     Text("Capacity: ${room.capacity} • Beds added: ${beds.size}")
 
@@ -460,6 +496,7 @@ fun OwnerRoomBedManagementScreen(
             onDismiss = { showRoomDialog = false },
             onSave = { draft ->
                 val propertyId = selectedProperty?.id
+
                 if (propertyId != null) {
                     if (editingRoom == null) {
                         roomBedViewModel.addRoom(propertyId, draft)
@@ -471,6 +508,7 @@ fun OwnerRoomBedManagementScreen(
                         )
                     }
                 }
+
                 showRoomDialog = false
             }
         )
@@ -486,6 +524,7 @@ fun OwnerRoomBedManagementScreen(
                     selectedRoom!!.id,
                     draft
                 )
+
                 showBedDialog = false
             }
         )
@@ -505,28 +544,42 @@ private fun CurrentOccupantRequestCard(
                 booking.studentName.ifBlank { "Current student" },
                 style = MaterialTheme.typography.titleSmall
             )
+
             Text("Move-in: ${booking.moveInDate}")
 
             if (booking.moveOutRequestStatus == MoveOutRequestStatus.PENDING.name) {
-                Text("Move-out request: ${booking.requestedMoveOutDate} • Pending")
-            } else if (booking.moveOutRequestStatus == MoveOutRequestStatus.APPROVED.name) {
+                Text(
+                    "Move-out request: ${booking.requestedMoveOutDate} • Pending"
+                )
+            } else if (
+                booking.moveOutRequestStatus == MoveOutRequestStatus.APPROVED.name
+            ) {
                 Text("Approved move-out: ${booking.approvedMoveOutDate}")
             }
 
-            if (booking.extensionRequestStatus == ExtensionRequestStatus.PENDING.name) {
+            if (
+                booking.extensionRequestStatus == ExtensionRequestStatus.PENDING.name
+            ) {
                 Text(
                     "Extension request: ${booking.requestedExtensionMoveOutDate} " +
                             "(${booking.requestedExtensionDays} additional days) • Pending"
                 )
-            } else if (booking.extensionRequestStatus == ExtensionRequestStatus.APPROVED.name) {
-                Text("Extension approved. New move-out: ${booking.approvedMoveOutDate}")
+            } else if (
+                booking.extensionRequestStatus == ExtensionRequestStatus.APPROVED.name
+            ) {
+                Text(
+                    "Extension approved. New move-out: ${booking.approvedMoveOutDate}"
+                )
             }
 
             if (booking.bedAvailableFrom.isNotBlank()) {
                 Text("Bed available from: ${booking.bedAvailableFrom}")
             }
 
-            Text("Student contact: ${booking.studentPhone.ifBlank { "Not provided" }}")
+            Text(
+                "Student contact: ${booking.studentPhone.ifBlank { "Not provided" }}"
+            )
+
             Text(
                 "Use Booking Requests to approve or reject move-out and extension requests.",
                 style = MaterialTheme.typography.bodySmall
@@ -544,6 +597,7 @@ private fun BedInquiryCard(
     var reply by remember(inquiry.id, inquiry.ownerReply) {
         mutableStateOf(inquiry.ownerReply)
     }
+
     var showReplyField by remember(inquiry.id) {
         mutableStateOf(false)
     }
@@ -557,6 +611,7 @@ private fun BedInquiryCard(
                 inquiry.studentName.ifBlank { "Student" },
                 style = MaterialTheme.typography.titleSmall
             )
+
             Text("Preferred move-in: ${inquiry.requestedMoveInDate}")
             Text("Expected bed availability: ${inquiry.expectedAvailableDate}")
             Text("Phone: ${inquiry.studentPhone.ifBlank { "Not provided" }}")
@@ -580,7 +635,10 @@ private fun BedInquiryCard(
                         OutlinedButton(
                             enabled = !isSubmitting,
                             onClick = {
-                                onUpdate(BedInquiryStatus.VIEWED, inquiry.ownerReply)
+                                onUpdate(
+                                    BedInquiryStatus.VIEWED,
+                                    inquiry.ownerReply
+                                )
                             }
                         ) {
                             Text("Mark viewed")
@@ -589,7 +647,9 @@ private fun BedInquiryCard(
 
                     OutlinedButton(
                         enabled = !isSubmitting,
-                        onClick = { showReplyField = !showReplyField }
+                        onClick = {
+                            showReplyField = !showReplyField
+                        }
                     ) {
                         Text(if (showReplyField) "Hide reply" else "Reply")
                     }
@@ -597,7 +657,10 @@ private fun BedInquiryCard(
                     TextButton(
                         enabled = !isSubmitting,
                         onClick = {
-                            onUpdate(BedInquiryStatus.CLOSED, inquiry.ownerReply)
+                            onUpdate(
+                                BedInquiryStatus.CLOSED,
+                                inquiry.ownerReply
+                            )
                         }
                     ) {
                         Text("Close")
@@ -617,7 +680,10 @@ private fun BedInquiryCard(
                 Button(
                     enabled = !isSubmitting && reply.isNotBlank(),
                     onClick = {
-                        onUpdate(BedInquiryStatus.RESPONDED, reply.trim())
+                        onUpdate(
+                            BedInquiryStatus.RESPONDED,
+                            reply.trim()
+                        )
                         showReplyField = false
                     }
                 ) {
@@ -638,23 +704,30 @@ private fun RoomEditorDialog(
     var roomNumber by remember(room?.id) {
         mutableStateOf(room?.roomNumber.orEmpty())
     }
+
     var floor by remember(room?.id) {
         mutableStateOf(room?.floor.orEmpty())
     }
+
     var roomType by remember(room?.id) {
         mutableStateOf(room?.roomType ?: "Shared")
     }
+
     var capacity by remember(room?.id) {
         mutableStateOf(room?.capacity?.toString() ?: "1")
     }
+
     var description by remember(room?.id) {
         mutableStateOf(room?.description.orEmpty())
     }
+
     var validationError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (room == null) "Add room" else "Edit room") },
+        title = {
+            Text(if (room == null) "Add room" else "Edit room")
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -664,29 +737,34 @@ private fun RoomEditorDialog(
                     enabled = room == null,
                     singleLine = true
                 )
+
                 OutlinedTextField(
                     value = floor,
                     onValueChange = { floor = it },
                     label = { Text("Floor") },
                     singleLine = true
                 )
+
                 OutlinedTextField(
                     value = roomType,
                     onValueChange = { roomType = it },
                     label = { Text("Room type (e.g. Single, Shared)") },
                     singleLine = true
                 )
+
                 OutlinedTextField(
                     value = capacity,
                     onValueChange = { capacity = it.filter(Char::isDigit) },
                     label = { Text("Room capacity") },
                     singleLine = true
                 )
+
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text("Description") }
                 )
+
                 validationError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error)
                 }
@@ -697,8 +775,12 @@ private fun RoomEditorDialog(
                 enabled = !saving,
                 onClick = {
                     val parsedCapacity = capacity.toIntOrNull()
-                    if (roomNumber.isBlank() || floor.isBlank() ||
-                        roomType.isBlank() || parsedCapacity == null ||
+
+                    if (
+                        roomNumber.isBlank() ||
+                        floor.isBlank() ||
+                        roomType.isBlank() ||
+                        parsedCapacity == null ||
                         parsedCapacity !in 1..30
                     ) {
                         validationError =
@@ -748,12 +830,14 @@ private fun BedEditorDialog(
                     label = { Text("Bed number") },
                     singleLine = true
                 )
+
                 OutlinedTextField(
                     value = rent,
                     onValueChange = { rent = it },
                     label = { Text("Monthly rent (₹)") },
                     singleLine = true
                 )
+
                 validationError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error)
                 }
@@ -764,7 +848,12 @@ private fun BedEditorDialog(
                 enabled = !saving,
                 onClick = {
                     val amount = rent.toDoubleOrNull()
-                    if (bedNumber.isBlank() || amount == null || amount < 0) {
+
+                    if (
+                        bedNumber.isBlank() ||
+                        amount == null ||
+                        amount < 0
+                    ) {
                         validationError =
                             "Enter a bed number and a valid non-negative rent."
                     } else {
@@ -810,6 +899,7 @@ private fun BedManagementCard(
                 "Bed ${bed.bedNumber}",
                 style = MaterialTheme.typography.titleMedium
             )
+
             Text("Monthly rent: ₹${bed.monthlyRent.toInt()}")
             Text("Status: ${status.name.replace('_', ' ')}")
 
