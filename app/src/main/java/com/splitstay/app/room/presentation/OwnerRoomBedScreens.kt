@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -47,6 +49,7 @@ import com.splitstay.app.room.data.BedDraft
 import com.splitstay.app.room.data.BedStatus
 import com.splitstay.app.room.data.Room
 import com.splitstay.app.room.data.RoomDraft
+import java.time.LocalDate
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +64,9 @@ fun OwnerRoomBedManagementScreen(
     var selectedProperty by remember { mutableStateOf<PropertyListing?>(null) }
     var selectedRoom by remember { mutableStateOf<Room?>(null) }
     var selectedBed by remember { mutableStateOf<Bed?>(null) }
+    var selectedBedSection by remember {
+        mutableStateOf<BedManagementSection?>(null)
+    }
 
     val rooms by roomBedViewModel.rooms.collectAsState()
     val beds by roomBedViewModel.beds.collectAsState()
@@ -75,9 +81,6 @@ fun OwnerRoomBedManagementScreen(
     var editingRoom by remember { mutableStateOf<Room?>(null) }
     var showBedDialog by remember { mutableStateOf(false) }
 
-    // FIX: Load the owner's bookings whenever Room & Bed Management opens.
-    // This ensures current occupant requests are available here even when
-    // the owner has not opened the Booking Requests screen.
     LaunchedEffect(Unit) {
         bookingViewModel.observeOwnerBookings()
     }
@@ -86,6 +89,7 @@ fun OwnerRoomBedManagementScreen(
         selectedProperty?.let {
             selectedRoom = null
             selectedBed = null
+            selectedBedSection = null
             roomBedViewModel.observeRooms(it.id)
         }
     }
@@ -117,7 +121,7 @@ fun OwnerRoomBedManagementScreen(
         }
     }
 
-    val bedBookings = remember(
+    val bookingsForSelectedBed = remember(
         bookingState.bookings,
         selectedProperty?.id,
         selectedRoom?.id,
@@ -126,8 +130,26 @@ fun OwnerRoomBedManagementScreen(
         bookingState.bookings.filter { booking ->
             booking.propertyId == selectedProperty?.id &&
                     booking.roomId == selectedRoom?.id &&
-                    booking.bedId == selectedBed?.id &&
-                    booking.status == BookingStatus.APPROVED.name
+                    booking.bedId == selectedBed?.id
+        }
+    }
+
+    val pendingBookingRequests = remember(bookingsForSelectedBed) {
+        bookingsForSelectedBed.filter {
+            it.status == BookingStatus.PENDING.name
+        }
+    }
+
+    val currentStudentBookings = remember(bookingsForSelectedBed) {
+        bookingsForSelectedBed.filter {
+            it.status == BookingStatus.APPROVED.name
+        }
+    }
+
+    val bookingHistory = remember(bookingsForSelectedBed) {
+        bookingsForSelectedBed.filter {
+            it.status != BookingStatus.PENDING.name &&
+                    it.status != BookingStatus.APPROVED.name
         }
     }
 
@@ -137,6 +159,14 @@ fun OwnerRoomBedManagementScreen(
                 title = {
                     Text(
                         when {
+                            selectedBed != null &&
+                                    selectedBedSection == BedManagementSection.NEW_REQUESTS ->
+                                "New Inquiries & Bookings"
+
+                            selectedBed != null &&
+                                    selectedBedSection == BedManagementSection.CURRENT_STUDENT ->
+                                "Current Student"
+
                             selectedBed != null ->
                                 "Bed ${selectedBed?.bedNumber}"
 
@@ -155,10 +185,22 @@ fun OwnerRoomBedManagementScreen(
                     TextButton(
                         onClick = {
                             when {
-                                selectedBed != null -> selectedBed = null
-                                selectedRoom != null -> selectedRoom = null
-                                selectedProperty != null -> selectedProperty = null
-                                else -> onBack()
+                                selectedBed != null && selectedBedSection != null ->
+                                    selectedBedSection = null
+
+                                selectedBed != null -> {
+                                    selectedBed = null
+                                    selectedBedSection = null
+                                }
+
+                                selectedRoom != null ->
+                                    selectedRoom = null
+
+                                selectedProperty != null ->
+                                    selectedProperty = null
+
+                                else ->
+                                    onBack()
                             }
                         }
                     ) {
@@ -168,11 +210,21 @@ fun OwnerRoomBedManagementScreen(
             )
         }
     ) { padding ->
+
+        // The selected-bed pages use a vertically scrollable Column.
+        // Other pages retain their existing LazyColumn lists.
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp),
+                .padding(16.dp)
+                .then(
+                    if (selectedBedSection != null) {
+                        Modifier.verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    }
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when {
@@ -198,6 +250,7 @@ fun OwnerRoomBedManagementScreen(
                         Text("You haven't added any properties yet.")
                     } else {
                         LazyColumn(
+                            modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(properties, key = { it.id }) { property ->
@@ -252,6 +305,7 @@ fun OwnerRoomBedManagementScreen(
                         Text("No rooms added to this property yet.")
                     } else {
                         LazyColumn(
+                            modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(rooms, key = { it.id }) { room ->
@@ -313,7 +367,7 @@ fun OwnerRoomBedManagementScreen(
                     }
                 }
 
-                selectedBed != null -> {
+                selectedBed != null && selectedBedSection == null -> {
                     val bed = selectedBed!!
                     val room = selectedRoom!!
 
@@ -335,42 +389,139 @@ fun OwnerRoomBedManagementScreen(
                     }
 
                     Text(
-                        "Current Occupant Requests",
+                        "Choose what you want to manage for this bed.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedBedSection =
+                                    BedManagementSection.NEW_REQUESTS
+                            }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                "New Inquiries & Booking Requests",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+
+                            Text(
+                                "${pendingBookingRequests.size} pending booking request(s) • " +
+                                        "${bookingState.bedInquiries.count {
+                                            it.status != BedInquiryStatus.CLOSED.name
+                                        }} open inquiry/inquiries"
+                            )
+
+                            Text(
+                                "Review prospective students, respond to inquiries, and approve or reject bookings."
+                            )
+
+                            Text(
+                                "Open",
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedBedSection =
+                                    BedManagementSection.CURRENT_STUDENT
+                            }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                "Current Student",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+
+                            Text(
+                                "${currentStudentBookings.size} active student record(s)"
+                            )
+
+                            Text(
+                                "View the current occupant and manage move-out, vacancy and stay-extension requests."
+                            )
+
+                            Text(
+                                "Open",
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+
+                selectedBed != null &&
+                        selectedBedSection == BedManagementSection.NEW_REQUESTS -> {
+                    val bed = selectedBed!!
+                    val room = selectedRoom!!
+
+                    Text(
+                        "${selectedProperty?.propertyName} • Room ${room.roomNumber} • Bed ${bed.bedNumber}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+
+                    Text(
+                        "New Booking Requests",
                         style = MaterialTheme.typography.titleMedium
                     )
 
+                    Text(
+                        "Students who have requested to book this bed.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
                     when {
-                        bookingState.isLoading -> {
+                        bookingState.isLoading && bookingsForSelectedBed.isEmpty() -> {
                             CircularProgressIndicator()
                         }
 
-                        bookingState.error != null -> {
+                        bookingState.error != null && bookingsForSelectedBed.isEmpty() -> {
                             Text(
                                 bookingState.error.orEmpty(),
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
 
-                        bedBookings.isEmpty() -> {
-                            Text("No active approved booking for this bed.")
+                        pendingBookingRequests.isEmpty() -> {
+                            Text("No pending booking requests for this bed.")
                         }
 
                         else -> {
-                            bedBookings.forEach { booking ->
-                                CurrentOccupantRequestCard(booking)
+                            pendingBookingRequests.forEach { booking ->
+                                BedBookingRequestCard(
+                                    booking = booking,
+                                    isSubmitting = bookingState.isSubmitting,
+                                    onApprove = {
+                                        bookingViewModel.approveBooking(booking.id)
+                                    },
+                                    onReject = {
+                                        bookingViewModel.rejectBooking(booking.id)
+                                    }
+                                )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        "New Bed Requests",
+                        "New Student Inquiries",
                         style = MaterialTheme.typography.titleMedium
                     )
 
                     Text(
-                        "These are inquiries only. They do not reserve or lock this bed.",
+                        "Inquiries are separate from booking requests. They do not reserve or lock the bed.",
                         style = MaterialTheme.typography.bodySmall
                     )
 
@@ -400,6 +551,88 @@ fun OwnerRoomBedManagementScreen(
                                             inquiryId = inquiry.id,
                                             status = status,
                                             ownerReply = reply
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (bookingHistory.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            "Previous Booking Records",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        bookingHistory.forEach { booking ->
+                            BookingHistoryCard(booking)
+                        }
+                    }
+                }
+
+                selectedBed != null &&
+                        selectedBedSection == BedManagementSection.CURRENT_STUDENT -> {
+                    val bed = selectedBed!!
+                    val room = selectedRoom!!
+
+                    Text(
+                        "${selectedProperty?.propertyName} • Room ${room.roomNumber} • Bed ${bed.bedNumber}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+
+                    Text(
+                        "Current Student",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    when {
+                        bookingState.isLoading && bookingsForSelectedBed.isEmpty() -> {
+                            CircularProgressIndicator()
+                        }
+
+                        bookingState.error != null && bookingsForSelectedBed.isEmpty() -> {
+                            Text(
+                                bookingState.error.orEmpty(),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
+                        currentStudentBookings.isEmpty() -> {
+                            Text("There is no active approved student for this bed.")
+                        }
+
+                        else -> {
+                            currentStudentBookings.forEach { booking ->
+                                CurrentOccupantRequestCard(
+                                    booking = booking,
+                                    isSubmitting = bookingState.isSubmitting,
+                                    onApproveMoveOut = {
+                                        bookingViewModel.approveMoveOutRequest(
+                                            booking.id
+                                        )
+                                    },
+                                    onRejectMoveOut = {
+                                        bookingViewModel.rejectMoveOutRequest(
+                                            booking.id
+                                        )
+                                    },
+                                    onApproveExtension = {
+                                        bookingViewModel.approveExtensionRequest(
+                                            booking.id
+                                        )
+                                    },
+                                    onRejectExtension = {
+                                        bookingViewModel.rejectExtensionRequest(
+                                            booking.id
+                                        )
+                                    },
+                                    onConfirmVacated = {
+                                        bookingViewModel.confirmStudentVacated(
+                                            bookingId = booking.id,
+                                            actualVacatedDate =
+                                                LocalDate.now().toString()
                                         )
                                     }
                                 )
@@ -437,12 +670,16 @@ fun OwnerRoomBedManagementScreen(
                         Text("No beds added to this room yet.")
                     } else {
                         LazyColumn(
+                            modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(beds, key = { it.id }) { bed ->
                                 BedManagementCard(
                                     bed = bed,
-                                    onOpen = { selectedBed = bed },
+                                    onOpen = {
+                                        selectedBed = bed
+                                        selectedBedSection = null
+                                    },
                                     onStatusChange = { status ->
                                         selectedProperty?.let {
                                             roomBedViewModel.updateBedStatus(
@@ -531,59 +768,269 @@ fun OwnerRoomBedManagementScreen(
     }
 }
 
+private enum class BedManagementSection {
+    NEW_REQUESTS,
+    CURRENT_STUDENT
+}
+
 @Composable
-private fun CurrentOccupantRequestCard(
-    booking: Booking
+private fun BedBookingRequestCard(
+    booking: Booking,
+    isSubmitting: Boolean,
+    onApprove: () -> Unit,
+    onReject: () -> Unit
 ) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                booking.studentName.ifBlank { "Student" },
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Text("Booking status: ${booking.status}")
+            Text("Move-in date: ${booking.moveInDate.ifBlank { "Not recorded" }}")
+            Text("Monthly rent: ₹${booking.monthlyRent.toInt()}")
+            Text("Phone: ${booking.studentPhone.ifBlank { "Not provided" }}")
+            Text("Email: ${booking.studentEmail.ifBlank { "Not provided" }}")
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onApprove,
+                    enabled = !isSubmitting,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Approve")
+                }
+
+                OutlinedButton(
+                    onClick = onReject,
+                    enabled = !isSubmitting,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Reject")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookingHistoryCard(booking: Booking) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
-                booking.studentName.ifBlank { "Current student" },
+                booking.studentName.ifBlank { "Student" },
                 style = MaterialTheme.typography.titleSmall
             )
 
-            Text("Move-in: ${booking.moveInDate}")
+            Text("Booking status: ${booking.status}")
+            Text("Move-in date: ${booking.moveInDate.ifBlank { "Not recorded" }}")
 
-            if (booking.moveOutRequestStatus == MoveOutRequestStatus.PENDING.name) {
-                Text(
-                    "Move-out request: ${booking.requestedMoveOutDate} • Pending"
-                )
-            } else if (
-                booking.moveOutRequestStatus == MoveOutRequestStatus.APPROVED.name
-            ) {
+            if (booking.approvedMoveOutDate.isNotBlank()) {
                 Text("Approved move-out: ${booking.approvedMoveOutDate}")
             }
 
-            if (
-                booking.extensionRequestStatus == ExtensionRequestStatus.PENDING.name
-            ) {
+            if (booking.actualVacatedDate.isNotBlank()) {
+                Text("Actual vacated date: ${booking.actualVacatedDate}")
+            }
+
+            Text("Monthly rent: ₹${booking.monthlyRent.toInt()}")
+            Text("Phone: ${booking.studentPhone.ifBlank { "Not provided" }}")
+        }
+    }
+}
+
+@Composable
+private fun CurrentOccupantRequestCard(
+    booking: Booking,
+    isSubmitting: Boolean,
+    onApproveMoveOut: () -> Unit,
+    onRejectMoveOut: () -> Unit,
+    onApproveExtension: () -> Unit,
+    onRejectExtension: () -> Unit,
+    onConfirmVacated: () -> Unit
+) {
+    val hasPendingMoveOut =
+        booking.moveOutRequestStatus == MoveOutRequestStatus.PENDING.name
+
+    val hasPendingExtension =
+        booking.extensionRequestStatus == ExtensionRequestStatus.PENDING.name
+
+    val approvedMoveOutDate = runCatching {
+        LocalDate.parse(booking.approvedMoveOutDate)
+    }.getOrNull()
+
+    // Match the early-vacancy eligibility used by Booking Requests.
+    val canConfirmEarlyVacancy =
+        booking.status == BookingStatus.APPROVED.name &&
+                booking.actualVacatedDate.isBlank() &&
+                booking.moveOutRequestStatus ==
+                MoveOutRequestStatus.APPROVED.name &&
+                approvedMoveOutDate != null &&
+                !LocalDate.now().isAfter(approvedMoveOutDate)
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                booking.studentName.ifBlank { "Current student" },
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Text("Booking status: ${booking.status}")
+            Text("Move-in date: ${booking.moveInDate}")
+            Text("Monthly rent: ₹${booking.monthlyRent.toInt()}")
+            Text("Phone: ${booking.studentPhone.ifBlank { "Not provided" }}")
+            Text("Email: ${booking.studentEmail.ifBlank { "Not provided" }}")
+
+            Text(
+                "Move-out request: ${booking.moveOutRequestStatus}",
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            if (booking.requestedMoveOutDate.isNotBlank()) {
+                Text("Requested move-out date: ${booking.requestedMoveOutDate}")
+            }
+
+            if (booking.approvedMoveOutDate.isNotBlank()) {
+                Text("Approved move-out date: ${booking.approvedMoveOutDate}")
+            }
+
+            if (hasPendingMoveOut) {
                 Text(
-                    "Extension request: ${booking.requestedExtensionMoveOutDate} " +
-                            "(${booking.requestedExtensionDays} additional days) • Pending"
+                    "The student is waiting for your move-out decision.",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall
                 )
-            } else if (
-                booking.extensionRequestStatus == ExtensionRequestStatus.APPROVED.name
-            ) {
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onApproveMoveOut,
+                        enabled = !isSubmitting,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Approve Move-out")
+                    }
+
+                    OutlinedButton(
+                        onClick = onRejectMoveOut,
+                        enabled = !isSubmitting,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Reject")
+                    }
+                }
+            }
+
+            if (booking.moveOutRequestStatus == MoveOutRequestStatus.APPROVED.name) {
+                Spacer(modifier = Modifier.height(4.dp))
+
                 Text(
-                    "Extension approved. New move-out: ${booking.approvedMoveOutDate}"
+                    "Stay Extension Request: ${booking.extensionRequestStatus}",
+                    style = MaterialTheme.typography.titleSmall
                 )
+
+                if (booking.requestedExtensionMoveOutDate.isNotBlank()) {
+                    Text(
+                        "Proposed extended move-out date: ${booking.requestedExtensionMoveOutDate}"
+                    )
+                }
+
+                if (booking.requestedExtensionDays > 0) {
+                    Text(
+                        "Additional days requested: ${booking.requestedExtensionDays}"
+                    )
+                }
+
+                if (hasPendingExtension) {
+                    Text(
+                        "The approved move-out date remains unchanged until you approve this extension.",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onApproveExtension,
+                            enabled = !isSubmitting,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Approve Extension")
+                        }
+
+                        OutlinedButton(
+                            onClick = onRejectExtension,
+                            enabled = !isSubmitting,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Reject")
+                        }
+                    }
+                }
+
+                if (booking.extensionRequestStatus == ExtensionRequestStatus.APPROVED.name) {
+                    Text(
+                        "Extension approved. New move-out date: ${booking.approvedMoveOutDate}",
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else if (booking.extensionRequestStatus == ExtensionRequestStatus.REJECTED.name) {
+                    Text(
+                        "Latest extension request rejected. The previous approved date remains unchanged.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
 
             if (booking.bedAvailableFrom.isNotBlank()) {
                 Text("Bed available from: ${booking.bedAvailableFrom}")
             }
 
-            Text(
-                "Student contact: ${booking.studentPhone.ifBlank { "Not provided" }}"
-            )
+            // Early vacancy confirmation.
+            if (booking.actualVacatedDate.isNotBlank()) {
+                Text(
+                    "Student vacated on: ${booking.actualVacatedDate}",
+                    color = MaterialTheme.colorScheme.primary
+                )
 
-            Text(
-                "Use Booking Requests to approve or reject move-out and extension requests.",
-                style = MaterialTheme.typography.bodySmall
-            )
+                Text(
+                    "Bed availability date: ${booking.bedAvailableFrom.ifBlank { "Not recorded" }}"
+                )
+            } else if (canConfirmEarlyVacancy) {
+                Spacer(modifier = Modifier.height(4.dp))
+
+                OutlinedButton(
+                    onClick = onConfirmVacated,
+                    enabled = !isSubmitting,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Confirm Student Vacated Today")
+                }
+
+                Text(
+                    "Use this only after the student has actually vacated. " +
+                            "The bed becomes available from the following calendar day.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -685,7 +1132,8 @@ private fun BedInquiryCard(
                             reply.trim()
                         )
                         showReplyField = false
-                    }
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Send reply")
                 }
