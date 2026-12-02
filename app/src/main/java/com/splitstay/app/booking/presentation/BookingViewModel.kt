@@ -8,9 +8,7 @@ import com.splitstay.app.booking.data.BedInquiry
 import com.splitstay.app.booking.data.BedInquiryStatus
 import com.splitstay.app.booking.data.Booking
 import com.splitstay.app.booking.data.BookingRepository
-import com.splitstay.app.booking.data.BookingStatus
-import com.splitstay.app.booking.data.MoveOutRequestStatus
-import com.splitstay.app.booking.data.ExtensionRequestStatus
+import com.splitstay.app.booking.data.StudentBedInquiryRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,16 +21,24 @@ data class BookingUiState(
     val bookings: List<Booking> = emptyList(),
     val error: String? = null,
     val message: String? = null,
+
     val bedInquiries: List<BedInquiry> = emptyList(),
     val isLoadingInquiries: Boolean = false,
     val inquiryError: String? = null,
+
     val ownerBedInquiries: List<BedInquiry> = emptyList(),
     val isLoadingOwnerInquiries: Boolean = false,
-    val ownerInquiryError: String? = null
+    val ownerInquiryError: String? = null,
+
+    val studentBedInquiries: List<BedInquiry> = emptyList(),
+    val isLoadingStudentInquiries: Boolean = false,
+    val studentInquiryError: String? = null
 )
 
 class BookingViewModel(
-    private val repository: BookingRepository
+    private val repository: BookingRepository,
+    private val studentInquiryRepository: StudentBedInquiryRepository =
+        StudentBedInquiryRepository()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BookingUiState())
@@ -41,6 +47,7 @@ class BookingViewModel(
     private var observationJob: Job? = null
     private var inquiryObservationJob: Job? = null
     private var ownerInquiryObservationJob: Job? = null
+    private var studentInquiryObservationJob: Job? = null
 
     private fun startSubmission() {
         _uiState.value = _uiState.value.copy(
@@ -159,7 +166,7 @@ class BookingViewModel(
         }
     }
 
-    // STUDENT: OCCUPIED-BED INQUIRY
+    // STUDENT: SUBMIT OCCUPIED-BED INQUIRY
 
     fun submitBedInquiry(
         propertyId: String,
@@ -220,8 +227,7 @@ class BookingViewModel(
         }
     }
 
-    // OWNER: OBSERVE ALL INQUIRIES ADDRESSED TO THIS OWNER.
-    // This listener is independent of the booking list.
+    // OWNER: OBSERVE ALL INQUIRIES ADDRESSED TO THIS OWNER
 
     fun observeOwnerBedInquiries() {
         ownerInquiryObservationJob?.cancel()
@@ -248,6 +254,42 @@ class BookingViewModel(
                 )
             }
         }
+    }
+
+    // STUDENT: OBSERVE ALL INQUIRIES SUBMITTED BY THIS STUDENT
+
+    fun observeStudentBedInquiries() {
+        studentInquiryObservationJob?.cancel()
+
+        studentInquiryObservationJob = viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoadingStudentInquiries = true,
+                studentInquiryError = null
+            )
+
+            try {
+                studentInquiryRepository.observeStudentBedInquiries()
+                    .collect { inquiries ->
+                        _uiState.value = _uiState.value.copy(
+                            isLoadingStudentInquiries = false,
+                            studentBedInquiries = inquiries,
+                            studentInquiryError = null
+                        )
+                    }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoadingStudentInquiries = false,
+                    studentInquiryError = e.message
+                        ?: "Unable to load your inquiries."
+                )
+            }
+        }
+    }
+
+    // RESTART THE STUDENT INQUIRY LISTENER
+
+    fun refreshStudentBedInquiries() {
+        observeStudentBedInquiries()
     }
 
     // OWNER: RESPOND TO AN INQUIRY
@@ -389,7 +431,8 @@ class BookingViewModel(
             error = null,
             message = null,
             inquiryError = null,
-            ownerInquiryError = null
+            ownerInquiryError = null,
+            studentInquiryError = null
         )
     }
 
@@ -397,6 +440,7 @@ class BookingViewModel(
         observationJob?.cancel()
         inquiryObservationJob?.cancel()
         ownerInquiryObservationJob?.cancel()
+        studentInquiryObservationJob?.cancel()
         super.onCleared()
     }
 }

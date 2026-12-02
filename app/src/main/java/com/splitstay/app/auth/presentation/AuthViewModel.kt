@@ -5,11 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.splitstay.app.auth.data.FirebaseAuthRepository
 import com.splitstay.app.data.remote.FirestoreUserRepository
+import com.splitstay.app.data.remote.UserProfile
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import com.splitstay.app.data.remote.UserProfile
 import kotlinx.coroutines.tasks.await
 
 enum class AccountRole {
@@ -60,7 +61,6 @@ class AuthViewModel(
     val currentUserEmail: String?
         get() = repository.currentUser?.email
 
-    // Student profile state for the dashboard
     private val _studentProfile =
         MutableStateFlow<UserProfile?>(null)
 
@@ -79,7 +79,6 @@ class AuthViewModel(
     val studentProfileError: StateFlow<String?> =
         _studentProfileError.asStateFlow()
 
-    // Owner profile state for the dashboard
     private val _ownerProfile =
         MutableStateFlow<UserProfile?>(null)
 
@@ -98,49 +97,189 @@ class AuthViewModel(
     val ownerProfileError: StateFlow<String?> =
         _ownerProfileError.asStateFlow()
 
+    private var studentProfileJob: Job? = null
+    private var ownerProfileJob: Job? = null
+
+    /**
+     * Starts a continuous listener for the signed-in student's profile.
+     *
+     * The existing navigation graph can keep calling this method.
+     * It no longer performs only a one-time Firestore read.
+     */
     fun loadStudentProfile() {
-        viewModelScope.launch {
+        val user = repository.currentUser
+
+        if (user == null) {
+            _studentProfileError.value = "Please sign in again."
+            _studentProfile.value = null
+            return
+        }
+
+        if (studentProfileJob?.isActive == true) return
+
+        studentProfileJob = viewModelScope.launch {
             _isStudentProfileLoading.value = true
             _studentProfileError.value = null
 
             try {
-                val user = repository.currentUser
+                user.reload()
+
+                val refreshedUser = repository.currentUser
                     ?: throw IllegalStateException(
                         "Please sign in again."
                     )
 
-                user.reload()
-
-                if (!user.isEmailVerified) {
+                if (!refreshedUser.isEmailVerified) {
                     throw IllegalStateException(
                         "Please verify your email first."
                     )
                 }
 
-                val profile = userRepository.getUserProfile(user.uid)
-                    ?: throw IllegalStateException(
-                        "Student profile not found."
-                    )
+                refreshedUser.getIdToken(true).await()
 
-                if (profile.role != "STUDENT" ||
-                    profile.accountStatus != "ACTIVE"
-                ) {
-                    throw IllegalStateException(
-                        "This account is not an active student account."
-                    )
-                }
+                userRepository.observeUserProfile(refreshedUser.uid)
+                    .collect { profile ->
 
-                _studentProfile.value = profile
+                        when {
+                            profile == null -> {
+                                _studentProfile.value = null
+                                _studentProfileError.value =
+                                    "Student profile not found."
+                            }
+
+                            profile.role != "STUDENT" -> {
+                                _studentProfile.value = null
+                                _studentProfileError.value =
+                                    "This account is not a student account."
+                            }
+
+                            profile.accountStatus != "ACTIVE" -> {
+                                _studentProfile.value = null
+                                _studentProfileError.value =
+                                    "Your student account is not active."
+                            }
+
+                            else -> {
+                                _studentProfile.value = profile
+                                _studentProfileError.value = null
+                            }
+                        }
+
+                        _isStudentProfileLoading.value = false
+                    }
 
             } catch (exception: Exception) {
                 _studentProfileError.value =
                     exception.localizedMessage
-                        ?: "Could not load your profile."
+                        ?: "Could not observe your profile."
 
-            } finally {
                 _isStudentProfileLoading.value = false
             }
         }
+    }
+
+    /**
+     * Starts a continuous listener for the signed-in owner's profile.
+     * Owner profile changes, including approval status changes, are
+     * received while the listener is active.
+     */
+    fun loadOwnerProfile() {
+        val user = repository.currentUser
+
+        if (user == null) {
+            _ownerProfileError.value = "Please sign in again."
+            _ownerProfile.value = null
+            return
+        }
+
+        if (ownerProfileJob?.isActive == true) return
+
+        ownerProfileJob = viewModelScope.launch {
+            _isOwnerProfileLoading.value = true
+            _ownerProfileError.value = null
+
+            try {
+                user.reload()
+
+                val refreshedUser = repository.currentUser
+                    ?: throw IllegalStateException(
+                        "Please sign in again."
+                    )
+
+                if (!refreshedUser.isEmailVerified) {
+                    throw IllegalStateException(
+                        "Please verify your email first."
+                    )
+                }
+
+                refreshedUser.getIdToken(true).await()
+
+                userRepository.observeUserProfile(refreshedUser.uid)
+                    .collect { profile ->
+
+                        when {
+                            profile == null -> {
+                                _ownerProfile.value = null
+                                _ownerProfileError.value =
+                                    "Owner profile not found."
+                            }
+
+                            profile.role != "OWNER" -> {
+                                _ownerProfile.value = null
+                                _ownerProfileError.value =
+                                    "This account is not an owner account."
+                            }
+
+                            profile.accountStatus != "APPROVED" -> {
+                                _ownerProfile.value = null
+                                _ownerProfileError.value =
+                                    when (profile.accountStatus) {
+                                        "PENDING_KYC" ->
+                                            "Your owner KYC is pending."
+
+                                        "PENDING_APPROVAL" ->
+                                            "Your owner account is awaiting approval."
+
+                                        else ->
+                                            "Your owner account is not approved."
+                                    }
+                            }
+
+                            else -> {
+                                _ownerProfile.value = profile
+                                _ownerProfileError.value = null
+                            }
+                        }
+
+                        _isOwnerProfileLoading.value = false
+                    }
+
+            } catch (exception: Exception) {
+                _ownerProfileError.value =
+                    exception.localizedMessage
+                        ?: "Could not observe your owner profile."
+
+                _isOwnerProfileLoading.value = false
+            }
+        }
+    }
+
+    /**
+     * Stops profile listeners when the signed-in account changes.
+     * Call this when implementing an explicit logout/account switch.
+     */
+    fun stopProfileObservers() {
+        studentProfileJob?.cancel()
+        studentProfileJob = null
+
+        ownerProfileJob?.cancel()
+        ownerProfileJob = null
+
+        _studentProfile.value = null
+        _ownerProfile.value = null
+
+        _studentProfileError.value = null
+        _ownerProfileError.value = null
     }
 
     // -----------------------------------------
@@ -236,9 +375,7 @@ class AuthViewModel(
                 )
 
                 _registrationDraft.value = draft
-
-                _uiState.value =
-                    AuthUiState.VerificationEmailSent
+                _uiState.value = AuthUiState.VerificationEmailSent
 
             } catch (exception: Exception) {
                 _uiState.value = AuthUiState.Error(
@@ -369,9 +506,7 @@ class AuthViewModel(
 
             try {
                 repository.resendEmailVerification()
-
-                _uiState.value =
-                    AuthUiState.VerificationEmailSent
+                _uiState.value = AuthUiState.VerificationEmailSent
 
             } catch (exception: Exception) {
                 _uiState.value = AuthUiState.Error(
@@ -420,6 +555,7 @@ class AuthViewModel(
                     role = draft.role.name,
                     propertyName = draft.propertyName.orEmpty()
                 )
+
                 _uiState.value = when (draft.role) {
                     AccountRole.STUDENT ->
                         AuthUiState.StudentProfileReady
@@ -439,54 +575,6 @@ class AuthViewModel(
         }
     }
 
-    fun loadOwnerProfile() {
-        viewModelScope.launch {
-            _isOwnerProfileLoading.value = true
-            _ownerProfileError.value = null
-
-            try {
-                val user = repository.currentUser
-                    ?: throw IllegalStateException(
-                        "Please sign in again."
-                    )
-
-                user.reload()
-
-                if (!user.isEmailVerified) {
-                    throw IllegalStateException(
-                        "Please verify your email first."
-                    )
-                }
-
-                val profile = userRepository.getUserProfile(user.uid)
-                    ?: throw IllegalStateException(
-                        "Owner profile not found."
-                    )
-
-                if (profile.role != "OWNER") {
-                    throw IllegalStateException(
-                        "This account is not an owner account."
-                    )
-                }
-
-                if (profile.accountStatus != "APPROVED") {
-                    throw IllegalStateException(
-                        "Your owner account is not approved yet."
-                    )
-                }
-
-                _ownerProfile.value = profile
-
-            } catch (exception: Exception) {
-                _ownerProfileError.value =
-                    exception.localizedMessage
-                        ?: "Could not load your owner profile."
-
-            } finally {
-                _isOwnerProfileLoading.value = false
-            }
-        }
-    }
     // -----------------------------------------
     // PHONE NUMBER NORMALIZATION
     // -----------------------------------------
@@ -494,7 +582,6 @@ class AuthViewModel(
     private fun normalizePhoneNumber(
         mobile: String
     ): String? {
-
         val cleaned = mobile.trim().replace(
             Regex("[\\s()-]"),
             ""
@@ -519,5 +606,9 @@ class AuthViewModel(
         _uiState.value = AuthUiState.Idle
     }
 
-
+    override fun onCleared() {
+        studentProfileJob?.cancel()
+        ownerProfileJob?.cancel()
+        super.onCleared()
+    }
 }

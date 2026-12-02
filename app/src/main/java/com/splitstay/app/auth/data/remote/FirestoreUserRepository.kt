@@ -3,7 +3,6 @@ package com.splitstay.app.data.remote
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -80,10 +79,7 @@ class FirestoreUserRepository(
     }
 
     suspend fun getUserProfile(uid: String): UserProfile? {
-
-        val snapshot = userDocument(uid)
-            .get()
-            .await()
+        val snapshot = userDocument(uid).get().await()
 
         if (!snapshot.exists()) {
             throw IllegalStateException(
@@ -96,22 +92,17 @@ class FirestoreUserRepository(
                 "PROFILE_DATA_EMPTY: users/$uid"
             )
 
-        return UserProfile(
-            uid = data["uid"] as? String ?: "",
-            fullName = data["fullName"] as? String ?: "",
-            email = data["email"] as? String ?: "",
-            phoneNumber = data["phoneNumber"] as? String ?: "",
-            role = data["role"] as? String ?: "",
-            accountStatus = data["accountStatus"] as? String ?: "",
-            propertyName = data["propertyName"] as? String ?: ""
-        )
+        return data.toUserProfile(uid)
     }
 
+    /**
+     * Continuously observes the signed-in user's Firestore profile.
+     *
+     * Any owner approval, account-status change, or profile edit is
+     * emitted to collectors without requiring another sign-in.
+     */
     fun observeUserProfile(uid: String): Flow<UserProfile?> = callbackFlow {
-
-        var registration: ListenerRegistration? = null
-
-        registration = userDocument(uid)
+        val registration = userDocument(uid)
             .addSnapshotListener { snapshot, error ->
 
                 if (error != null) {
@@ -124,23 +115,26 @@ class FirestoreUserRepository(
                     return@addSnapshotListener
                 }
 
-                val data = snapshot.data.orEmpty()
-
-                val profile = UserProfile(
-                    uid = data["uid"] as? String ?: "",
-                    fullName = data["fullName"] as? String ?: "",
-                    email = data["email"] as? String ?: "",
-                    phoneNumber = data["phoneNumber"] as? String ?: "",
-                    role = data["role"] as? String ?: "",
-                    accountStatus = data["accountStatus"] as? String ?: "",
-                    propertyName = data["propertyName"] as? String ?: ""
-                )
-
+                val profile = snapshot.data?.toUserProfile(uid)
                 trySend(profile)
             }
 
         awaitClose {
-            registration?.remove()
+            registration.remove()
         }
+    }
+
+    private fun Map<String, Any?>.toUserProfile(
+        documentUid: String
+    ): UserProfile {
+        return UserProfile(
+            uid = this["uid"] as? String ?: documentUid,
+            fullName = this["fullName"] as? String ?: "",
+            email = this["email"] as? String ?: "",
+            phoneNumber = this["phoneNumber"] as? String ?: "",
+            role = this["role"] as? String ?: "",
+            accountStatus = this["accountStatus"] as? String ?: "",
+            propertyName = this["propertyName"] as? String ?: ""
+        )
     }
 }

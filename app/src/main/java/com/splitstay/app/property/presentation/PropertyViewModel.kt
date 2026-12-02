@@ -19,45 +19,63 @@ class PropertyViewModel(
     // Owner properties
     private val _properties =
         MutableStateFlow<List<PropertyListing>>(emptyList())
+
     val properties: StateFlow<List<PropertyListing>> =
         _properties.asStateFlow()
 
     // Student discovery properties
     private val _studentProperties =
         MutableStateFlow<List<PropertyListing>>(emptyList())
+
     val studentProperties: StateFlow<List<PropertyListing>> =
         _studentProperties.asStateFlow()
 
     private val _isStudentLoading = MutableStateFlow(false)
+
     val isStudentLoading: StateFlow<Boolean> =
         _isStudentLoading.asStateFlow()
 
-    private val _studentErrorMessage = MutableStateFlow<String?>(null)
+    private val _studentErrorMessage =
+        MutableStateFlow<String?>(null)
+
     val studentErrorMessage: StateFlow<String?> =
         _studentErrorMessage.asStateFlow()
 
-    // Existing owner loading and saving states
+    // Owner loading and saving states
     private val _isLoading = MutableStateFlow(false)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    val isLoading: StateFlow<Boolean> =
+        _isLoading.asStateFlow()
 
     private val _isSaving = MutableStateFlow(false)
-    val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
-    private val _errorMessage = MutableStateFlow<String?>(null)
-    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+    val isSaving: StateFlow<Boolean> =
+        _isSaving.asStateFlow()
 
-    private val _saveErrorMessage = MutableStateFlow<String?>(null)
+    private val _errorMessage =
+        MutableStateFlow<String?>(null)
+
+    val errorMessage: StateFlow<String?> =
+        _errorMessage.asStateFlow()
+
+    private val _saveErrorMessage =
+        MutableStateFlow<String?>(null)
+
     val saveErrorMessage: StateFlow<String?> =
         _saveErrorMessage.asStateFlow()
 
     private val _saveCompleted = MutableStateFlow(false)
+
     val saveCompleted: StateFlow<Boolean> =
         _saveCompleted.asStateFlow()
 
     private var observationJob: Job? = null
     private var studentObservationJob: Job? = null
 
-    // Existing owner observation
+    // ---------------------------------------------------------
+    // OWNER: REAL-TIME PROPERTY OBSERVATION
+    // ---------------------------------------------------------
+
     fun observeProperties() {
         if (observationJob?.isActive == true) return
 
@@ -69,6 +87,7 @@ class PropertyViewModel(
                 repository.observeOwnerProperties().collect { result ->
                     _properties.value = result
                     _isLoading.value = false
+                    _errorMessage.value = null
                 }
             } catch (exception: Exception) {
                 _errorMessage.value =
@@ -80,13 +99,24 @@ class PropertyViewModel(
         }
     }
 
+    /**
+     * Manual refresh fallback for owner property screens.
+     * The Firestore listener remains active after restarting.
+     */
     fun retryLoading() {
         observationJob?.cancel()
         observationJob = null
         observeProperties()
     }
 
-    // New student property observation
+    fun refreshProperties() {
+        retryLoading()
+    }
+
+    // ---------------------------------------------------------
+    // STUDENT: REAL-TIME PROPERTY OBSERVATION
+    // ---------------------------------------------------------
+
     fun observeStudentProperties() {
         if (studentObservationJob?.isActive == true) return
 
@@ -98,6 +128,7 @@ class PropertyViewModel(
                 repository.observeStudentProperties().collect { result ->
                     _studentProperties.value = result
                     _isStudentLoading.value = false
+                    _studentErrorMessage.value = null
                 }
             } catch (exception: Exception) {
                 _studentErrorMessage.value =
@@ -109,13 +140,23 @@ class PropertyViewModel(
         }
     }
 
+    /**
+     * Manual refresh fallback for student property discovery.
+     */
     fun retryStudentLoading() {
         studentObservationJob?.cancel()
         studentObservationJob = null
         observeStudentProperties()
     }
 
-    // Existing owner property creation
+    fun refreshStudentProperties() {
+        retryStudentLoading()
+    }
+
+    // ---------------------------------------------------------
+    // OWNER: ADD PROPERTY
+    // ---------------------------------------------------------
+
     fun addProperty(draft: PropertyDraft) {
         if (_isSaving.value) return
 
@@ -126,19 +167,38 @@ class PropertyViewModel(
 
             try {
                 repository.addProperty(draft)
+
+                // The active Firestore listener will receive the new
+                // property automatically.
                 _saveCompleted.value = true
+
             } catch (exception: Exception) {
                 _saveErrorMessage.value =
                     exception.localizedMessage
                         ?: "Could not save this property."
+
             } finally {
                 _isSaving.value = false
             }
         }
     }
 
+    // ---------------------------------------------------------
+    // CLEAR SAVE STATE
+    // ---------------------------------------------------------
+
     fun clearSaveState() {
         _saveCompleted.value = false
         _saveErrorMessage.value = null
+    }
+
+    // ---------------------------------------------------------
+    // CLEANUP
+    // ---------------------------------------------------------
+
+    override fun onCleared() {
+        observationJob?.cancel()
+        studentObservationJob?.cancel()
+        super.onCleared()
     }
 }

@@ -11,6 +11,7 @@ import androidx.navigation.navigation
 import androidx.navigation.toRoute
 import com.splitstay.app.auth.presentation.AuthViewModel
 import com.splitstay.app.booking.presentation.BookingViewModel
+import com.splitstay.app.booking.presentation.StudentBedInquiriesScreen
 import com.splitstay.app.booking.presentation.StudentBookingsScreen
 import com.splitstay.app.property.presentation.PropertyViewModel
 import com.splitstay.app.room.presentation.RoomBedViewModel
@@ -29,9 +30,7 @@ fun NavGraphBuilder.studentNavGraph(
 ) {
     navigation<StudentGraph>(startDestination = StudentHome) {
 
-        // -----------------------------------------------------
         // STUDENT DASHBOARD
-        // -----------------------------------------------------
 
         composable<StudentHome> {
             val profile by authViewModel.studentProfile.collectAsState()
@@ -56,13 +55,14 @@ fun NavGraphBuilder.studentNavGraph(
                 onBookingsClick = {
                     navController.navigate(StudentBookings)
                 },
+                onInquiriesClick = {
+                    navController.navigate(StudentBedInquiries)
+                },
                 onProfileClick = {}
             )
         }
 
-        // -----------------------------------------------------
         // STUDENT BOOKINGS
-        // -----------------------------------------------------
 
         composable<StudentBookings> {
             StudentBookingsScreen(
@@ -73,9 +73,18 @@ fun NavGraphBuilder.studentNavGraph(
             )
         }
 
-        // -----------------------------------------------------
+        // STUDENT BED INQUIRIES
+
+        composable<StudentBedInquiries> {
+            StudentBedInquiriesScreen(
+                viewModel = bookingViewModel,
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
         // EXPLORE PROPERTIES
-        // -----------------------------------------------------
 
         composable<StudentExplore> {
             val properties by propertyViewModel.studentProperties.collectAsState()
@@ -104,9 +113,7 @@ fun NavGraphBuilder.studentNavGraph(
             )
         }
 
-        // -----------------------------------------------------
         // PROPERTY DETAILS
-        // -----------------------------------------------------
 
         composable<StudentPropertyDetails> { entry ->
             val route = entry.toRoute<StudentPropertyDetails>()
@@ -136,9 +143,7 @@ fun NavGraphBuilder.studentNavGraph(
             )
         }
 
-        // -----------------------------------------------------
         // PROPERTY ROOMS
-        // -----------------------------------------------------
 
         composable<StudentRooms> { entry ->
             val route = entry.toRoute<StudentRooms>()
@@ -153,9 +158,7 @@ fun NavGraphBuilder.studentNavGraph(
             }
 
             LaunchedEffect(route.propertyId) {
-                roomBedViewModel.observeStudentRooms(
-                    route.propertyId
-                )
+                roomBedViewModel.observeStudentRooms(route.propertyId)
             }
 
             StudentRoomsScreen(
@@ -165,27 +168,20 @@ fun NavGraphBuilder.studentNavGraph(
                 isLoading = isLoading,
                 errorMessage = errorMessage,
                 onRetry = {
-                    roomBedViewModel.retryStudentRooms(
-                        route.propertyId
-                    )
+                    roomBedViewModel.retryStudentRooms(route.propertyId)
                 },
                 onBack = {
                     navController.popBackStack()
                 },
                 onRoomClick = { roomId ->
                     navController.navigate(
-                        StudentBeds(
-                            route.propertyId,
-                            roomId
-                        )
+                        StudentBeds(route.propertyId, roomId)
                     )
                 }
             )
         }
 
-        // -----------------------------------------------------
         // STUDENT BED AVAILABILITY + BOOKING + INQUIRIES
-        // -----------------------------------------------------
 
         composable<StudentBeds> { entry ->
             val route = entry.toRoute<StudentBeds>()
@@ -211,29 +207,22 @@ fun NavGraphBuilder.studentNavGraph(
             StudentBedsScreen(
                 propertyId = route.propertyId,
                 roomId = route.roomId,
-                roomNumber = selectedRoom?.roomNumber
-                    ?: "Selected room",
-
+                roomNumber = selectedRoom?.roomNumber ?: "Selected room",
                 beds = beds,
                 isLoading = isLoading,
                 errorMessage = errorMessage,
-
                 onRetry = {
                     roomBedViewModel.retryStudentBeds(
                         route.propertyId,
                         route.roomId
                     )
                 },
-
                 onBack = {
                     navController.popBackStack()
                 },
-
-                // Normal booking submission
                 isSubmittingBooking = bookingState.isSubmitting,
                 bookingMessage = bookingState.message,
                 bookingError = bookingState.error,
-
                 onRequestBooking = { bedId, moveInDate ->
                     bookingViewModel.requestBooking(
                         propertyId = route.propertyId,
@@ -242,16 +231,12 @@ fun NavGraphBuilder.studentNavGraph(
                         moveInDate = moveInDate
                     )
                 },
-
                 onClearBookingMessages = {
                     bookingViewModel.clearMessages()
                 },
-
-                // Occupied-bed inquiry submission
                 isSubmittingInquiry = bookingState.isSubmitting,
                 inquiryMessage = bookingState.message,
                 inquiryError = bookingState.error,
-
                 onSubmitBedInquiry = {
                         propertyId,
                         roomId,
@@ -267,7 +252,6 @@ fun NavGraphBuilder.studentNavGraph(
                         message = message
                     )
                 },
-
                 onClearInquiryMessages = {
                     bookingViewModel.clearMessages()
                 }

@@ -1,3 +1,4 @@
+
 package com.splitstay.app.navigation
 
 import kotlinx.serialization.Serializable
@@ -31,6 +32,9 @@ data object StudentHome
 
 @Serializable
 data object StudentBookings
+
+@Serializable
+data object StudentBedInquiries
 
 @Serializable
 data object StudentExplore
@@ -74,3 +78,4 @@ data object OwnerPendingApproval
 
 @Serializable
 data object AdminDashboard
+    

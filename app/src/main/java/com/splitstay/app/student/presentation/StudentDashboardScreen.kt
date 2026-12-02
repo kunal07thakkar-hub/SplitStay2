@@ -34,6 +34,7 @@ fun StudentDashboardScreen(
     onRetry: () -> Unit = {},
     onSearchClick: () -> Unit = {},
     onBookingsClick: () -> Unit = {},
+    onInquiriesClick: () -> Unit = {},
     onProfileClick: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -98,7 +99,6 @@ fun StudentDashboardScreen(
                     modifier = Modifier.fillMaxWidth(),
                     color = StudentBlue
                 )
-
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
@@ -110,9 +110,7 @@ fun StudentDashboardScreen(
                     ),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp)
-                    ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             "Unable to load your profile",
                             fontWeight = FontWeight.SemiBold,
@@ -128,10 +126,7 @@ fun StudentDashboardScreen(
                         )
 
                         TextButton(onClick = onRetry) {
-                            Text(
-                                "Try again",
-                                color = StudentBlue
-                            )
+                            Text("Try again", color = StudentBlue)
                         }
                     }
                 }
@@ -156,10 +151,7 @@ fun StudentDashboardScreen(
                     Text("Search city, area or college")
                 },
                 leadingIcon = {
-                    Icon(
-                        Icons.Default.Search,
-                        contentDescription = null
-                    )
+                    Icon(Icons.Default.Search, contentDescription = null)
                 },
                 trailingIcon = {
                     IconButton(onClick = onSearchClick) {
@@ -194,44 +186,90 @@ fun StudentDashboardScreen(
                     CategoryCard(
                         "Boys PG",
                         Icons.Default.Male,
-                        Color(0xFFEAF4FF)
-                    ) {
-                        onSearchClick()
-                    }
+                        Color(0xFFEAF4FF),
+                        onSearchClick
+                    )
                 }
 
                 item {
                     CategoryCard(
                         "Girls PG",
                         Icons.Default.Female,
-                        Color(0xFFEDE9FE)
-                    ) {
-                        onSearchClick()
-                    }
+                        Color(0xFFEDE9FE),
+                        onSearchClick
+                    )
                 }
 
                 item {
                     CategoryCard(
                         "Hostels",
                         Icons.Default.Apartment,
-                        Color(0xFFDCFCE7)
-                    ) {
-                        onSearchClick()
-                    }
+                        Color(0xFFDCFCE7),
+                        onSearchClick
+                    )
                 }
 
                 item {
                     CategoryCard(
                         "Shared Rooms",
                         Icons.Default.Bed,
-                        Color(0xFFFFE4E1)
-                    ) {
-                        onSearchClick()
-                    }
+                        Color(0xFFFFE4E1),
+                        onSearchClick
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(26.dp))
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onInquiriesClick() },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFFEAF4FF)
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.MarkEmailUnread,
+                        contentDescription = null,
+                        tint = StudentBlue,
+                        modifier = Modifier.size(30.dp)
+                    )
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "My Bed Inquiries",
+                            fontWeight = FontWeight.SemiBold,
+                            color = StudentText
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Text(
+                            "Check owner responses to your inquiries.",
+                            fontSize = 12.sp,
+                            color = StudentSecondary
+                        )
+                    }
+
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = "Open inquiries",
+                        tint = StudentBlue
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -265,20 +303,12 @@ fun StudentDashboardScreen(
             Spacer(modifier = Modifier.height(20.dp))
         }
 
-        NavigationBar(
-            containerColor = Color.White
-        ) {
+        NavigationBar(containerColor = Color.White) {
             NavigationBarItem(
                 selected = selectedTab == 0,
-                onClick = {
-                    selectedTab = 0
-                },
-                icon = {
-                    Icon(Icons.Default.Home, null)
-                },
-                label = {
-                    Text("Home")
-                }
+                onClick = { selectedTab = 0 },
+                icon = { Icon(Icons.Default.Home, null) },
+                label = { Text("Home") }
             )
 
             NavigationBarItem(
@@ -287,12 +317,8 @@ fun StudentDashboardScreen(
                     selectedTab = 1
                     onSearchClick()
                 },
-                icon = {
-                    Icon(Icons.Default.Search, null)
-                },
-                label = {
-                    Text("Explore")
-                }
+                icon = { Icon(Icons.Default.Search, null) },
+                label = { Text("Explore") }
             )
 
             NavigationBarItem(
@@ -301,12 +327,8 @@ fun StudentDashboardScreen(
                     selectedTab = 2
                     onBookingsClick()
                 },
-                icon = {
-                    Icon(Icons.Default.Bookmark, null)
-                },
-                label = {
-                    Text("Bookings")
-                }
+                icon = { Icon(Icons.Default.Bookmark, null) },
+                label = { Text("Bookings") }
             )
 
             NavigationBarItem(
@@ -315,12 +337,8 @@ fun StudentDashboardScreen(
                     selectedTab = 3
                     onProfileClick()
                 },
-                icon = {
-                    Icon(Icons.Default.Person, null)
-                },
-                label = {
-                    Text("Profile")
-                }
+                icon = { Icon(Icons.Default.Person, null) },
+                label = { Text("Profile") }
             )
         }
     }
@@ -336,10 +354,7 @@ private fun CategoryCard(
     Column(
         modifier = Modifier
             .width(100.dp)
-            .background(
-                backgroundColor,
-                RoundedCornerShape(18.dp)
-            )
+            .background(backgroundColor, RoundedCornerShape(18.dp))
             .clickable { onClick() }
             .padding(vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -370,14 +385,10 @@ private fun PropertyPlaceholder(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        ),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(1.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp)
-        ) {
+        Column(modifier = Modifier.padding(18.dp)) {
             Text(
                 title,
                 fontWeight = FontWeight.SemiBold,

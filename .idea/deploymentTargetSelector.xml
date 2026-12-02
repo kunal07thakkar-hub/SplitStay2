@@ -3,11 +3,11 @@
   <component name="deploymentTargetSelector">
     <selectionStates>
       <SelectionState runConfigName="app">
-        <option name="selectionMode" value="DROPDOWN" />
-        <DropdownSelection timestamp="2026-12-02T07:19:02.069788Z">
+        <option name="selectionMode" value="DIALOG" />
+        <DropdownSelection timestamp="2026-12-02T15:07:43.483972700Z">
           <Target type="DEFAULT_BOOT">
             <handle>
-              <DeviceId pluginId="PhysicalDevice" identifier="serial=10BE4S064Q0004P" />
+              <DeviceId pluginId="PhysicalDevice" identifier="serial=HADMSKYLQCPNUWAY" />
             </handle>
           </Target>
         </DropdownSelection>
@@ -15,12 +15,12 @@
           <targets>
             <Target type="DEFAULT_BOOT">
               <handle>
-                <DeviceId pluginId="PhysicalDevice" identifier="serial=HADMSKYLQCPNUWAY" />
+                <DeviceId pluginId="PhysicalDevice" identifier="serial=10BE4S064Q0004P" />
               </handle>
             </Target>
             <Target type="DEFAULT_BOOT">
               <handle>
-                <DeviceId pluginId="PhysicalDevice" identifier="serial=10BE4S064Q0004P" />
+                <DeviceId pluginId="PhysicalDevice" identifier="serial=HADMSKYLQCPNUWAY" />
               </handle>
             </Target>
           </targets>
