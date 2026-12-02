@@ -87,6 +87,19 @@ service cloud.firestore {
         && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
 
+    // An occupied bed may not have a confirmed availability date yet.
+    // Treat a missing or null field as an empty string for inquiry matching.
+    function bedExpectedDateMatchesInquiry(propertyId, roomId, bedId, inquiryExpectedDate) {
+      let bedData = get(bedPath(propertyId, roomId, bedId)).data;
+      let bedExpectedDate = bedData.get("expectedAvailableDate", "");
+
+      return inquiryExpectedDate is string
+        && (
+          bedExpectedDate == inquiryExpectedDate
+          || (bedExpectedDate == null && inquiryExpectedDate == "")
+        );
+    }
+
     // ---------------------------------------------------------
     // BOOKING / BED LINK HELPERS
     // ---------------------------------------------------------
@@ -743,10 +756,12 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
-    // OCCUPIED-BED INQUIRIES
+    // OCCUPIED-BED INQUIRIES + PRIVATE CHAT
     // ---------------------------------------------------------
 
     match /bedInquiries/{inquiryId} {
+
+      // STUDENT: CREATE AN INQUIRY FOR AN OCCUPIED BED
       allow create: if activeStudent()
         && request.resource.data.studentId == request.auth.uid
         && request.resource.data.studentName == get(userPath(request.auth.uid)).data.fullName
@@ -782,11 +797,12 @@ service cloud.firestore {
           request.resource.data.roomId,
           request.resource.data.bedId
         )).data.status == "OCCUPIED"
-        && get(bedPath(
+        && bedExpectedDateMatchesInquiry(
           request.resource.data.propertyId,
           request.resource.data.roomId,
-          request.resource.data.bedId
-        )).data.expectedAvailableDate == request.resource.data.expectedAvailableDate
+          request.resource.data.bedId,
+          request.resource.data.expectedAvailableDate
+        )
         && request.resource.data.status == "PENDING"
         && request.resource.data.ownerReply == ""
         && validDateString(request.resource.data.requestedMoveInDate)
@@ -801,20 +817,18 @@ service cloud.firestore {
           "message", "status", "ownerReply", "createdAt", "updatedAt"
         ]);
 
+      // STUDENT OR OWNER: READ THEIR OWN INQUIRIES
+      // Do not require ownsBed() here. Firestore rules are not query filters.
       allow read: if verifiedUser()
         && (
           resource.data.studentId == request.auth.uid
           || (
             approvedOwner()
             && resource.data.ownerId == request.auth.uid
-            && ownsBed(
-              resource.data.propertyId,
-              resource.data.roomId,
-              resource.data.bedId
-            )
           )
         );
 
+      // OWNER: UPDATE INQUIRY STATUS AND REPLY
       allow update: if approvedOwner()
         && resource.data.ownerId == request.auth.uid
         && ownsBed(
@@ -833,6 +847,69 @@ service cloud.firestore {
         && request.resource.data.updatedAt is timestamp;
 
       allow delete: if false;
+
+      // -------------------------------------------------------
+      // PRIVATE TWO-WAY CHAT
+      // -------------------------------------------------------
+
+      match /messages/{messageId} {
+
+        // Only the student who submitted this inquiry and
+        // its approved owner can read the conversation.
+        allow read: if verifiedUser()
+          && exists(
+            /databases/$(database)/documents/bedInquiries/$(inquiryId)
+          )
+          && (
+            get(
+              /databases/$(database)/documents/bedInquiries/$(inquiryId)
+            ).data.studentId == request.auth.uid
+            || (
+              approvedOwner()
+              && get(
+                /databases/$(database)/documents/bedInquiries/$(inquiryId)
+              ).data.ownerId == request.auth.uid
+            )
+          );
+
+        // Only the inquiry's student or approved owner
+        // can send messages.
+        allow create: if verifiedUser()
+          && exists(
+            /databases/$(database)/documents/bedInquiries/$(inquiryId)
+          )
+          && request.resource.data.keys().hasAll([
+            "inquiryId", "senderId", "senderRole", "text", "createdAt"
+          ])
+          && request.resource.data.keys().hasOnly([
+            "inquiryId", "senderId", "senderRole", "text", "createdAt"
+          ])
+          && request.resource.data.inquiryId == inquiryId
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time
+          && (
+            (
+              activeStudent()
+              && request.resource.data.senderRole == "STUDENT"
+              && get(
+                /databases/$(database)/documents/bedInquiries/$(inquiryId)
+              ).data.studentId == request.auth.uid
+            )
+            || (
+              approvedOwner()
+              && request.resource.data.senderRole == "OWNER"
+              && get(
+                /databases/$(database)/documents/bedInquiries/$(inquiryId)
+              ).data.ownerId == request.auth.uid
+            )
+          );
+
+        // Chat messages cannot be edited or deleted.
+        allow update, delete: if false;
+      }
     }
 
     // ---------------------------------------------------------
