@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 data class BedInquiryChatParticipants(
+    val studentId: String,
+    val ownerId: String,
     val studentName: String,
     val ownerName: String
 )
@@ -30,13 +32,6 @@ class BedInquiryChatRepository(
     private fun messagesReference(inquiryId: String) =
         inquiryReference(inquiryId).collection("messages")
 
-    /**
-     * Retrieves the actual saved names of both participants.
-     *
-     * Student name is stored on the bed inquiry.
-     * Owner name is stored separately in publicProfiles so
-     * private account information is not exposed.
-     */
     suspend fun getParticipantNames(
         inquiryId: String
     ): BedInquiryChatParticipants {
@@ -85,12 +80,14 @@ class BedInquiryChatRepository(
                     .orEmpty()
                     .ifBlank { "Property Owner" }
             } catch (error: Exception) {
-                // Keep the chat usable if the public profile
-                // has not been created or cannot be loaded.
+                // Keep the conversation usable if the public
+                // profile cannot currently be loaded.
             }
         }
 
         return BedInquiryChatParticipants(
+            studentId = studentId,
+            ownerId = ownerId,
             studentName = studentName,
             ownerName = ownerName
         )
@@ -123,7 +120,11 @@ class BedInquiryChatRepository(
                 }
 
                 if (inquirySnapshot == null || !inquirySnapshot.exists()) {
-                    close(IllegalStateException("This inquiry no longer exists."))
+                    close(
+                        IllegalStateException(
+                            "This inquiry no longer exists."
+                        )
+                    )
                     return@addSnapshotListener
                 }
 
@@ -166,9 +167,7 @@ class BedInquiryChatRepository(
                                         text = document
                                             .getString("text")
                                             .orEmpty(),
-                                        createdAt = document
-                                            .getTimestamp("createdAt")
-                                    )
+                                        createdAt = document.getTimestamp("createdAt"))
                                 }
                                 .filter {
                                     it.senderId.isNotBlank() &&

@@ -88,6 +88,14 @@ fun BedInquiryChatScreen(
         mutableStateOf<String?>(null)
     }
 
+    var studentId by remember(inquiryId) {
+        mutableStateOf("")
+    }
+
+    var ownerId by remember(inquiryId) {
+        mutableStateOf("")
+    }
+
     var studentName by remember(inquiryId) {
         mutableStateOf("Student")
     }
@@ -104,7 +112,7 @@ fun BedInquiryChatScreen(
         mutableStateOf<String?>(null)
     }
 
-    // Load the actual saved names of both participants.
+    // Load participant IDs and saved names.
     LaunchedEffect(inquiryId, retryKey, repository) {
         isLoadingNames = true
         namesError = null
@@ -113,19 +121,22 @@ fun BedInquiryChatScreen(
             val participants =
                 repository.getParticipantNames(inquiryId)
 
+            studentId = participants.studentId
+            ownerId = participants.ownerId
             studentName = participants.studentName
             ownerName = participants.ownerName
+
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             namesError = error.localizedMessage
-                ?: "Unable to load participant names."
+                ?: "Unable to load participant details."
         } finally {
             isLoadingNames = false
         }
     }
 
-    // Observe chat messages.
+    // Observe messages.
     LaunchedEffect(inquiryId, retryKey, repository) {
         isLoading = true
         errorMessage = null
@@ -145,6 +156,7 @@ fun BedInquiryChatScreen(
                     isLoading = false
                     errorMessage = null
                 }
+
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -161,25 +173,11 @@ fun BedInquiryChatScreen(
         }
     }
 
-    val otherParticipantName = remember(
-        currentUserId,
-        messages,
-        studentName,
-        ownerName
-    ) {
-        // The inquiry participant names are used for the header.
-        // Message role is not needed to determine the other person.
-        if (messages.any { it.senderId == currentUserId &&
-                    it.senderRole == "OWNER" }
-        ) {
-            studentName
-        } else if (messages.any { it.senderId == currentUserId &&
-                    it.senderRole == "STUDENT" }
-        ) {
-            ownerName
-        } else {
-            ownerName
-        }
+    // Determine the other participant using actual IDs.
+    val otherParticipantName = when (currentUserId) {
+        studentId -> ownerName
+        ownerId -> studentName
+        else -> "Private conversation"
     }
 
     Scaffold(
@@ -194,7 +192,7 @@ fun BedInquiryChatScreen(
 
                         Text(
                             text = if (isLoadingNames) {
-                                "Private conversation"
+                                "Loading participant..."
                             } else {
                                 "Chat with $otherParticipantName"
                             },
@@ -218,9 +216,9 @@ fun BedInquiryChatScreen(
                 .padding(paddingValues)
         ) {
 
-            if (namesError != null) {
+            namesError?.let {
                 Text(
-                    text = namesError.orEmpty(),
+                    text = it,
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(
@@ -319,12 +317,11 @@ fun BedInquiryChatScreen(
                                 key = { it.id }
                             ) { message ->
 
-                                val senderName =
-                                    if (message.senderRole == "OWNER") {
-                                        ownerName
-                                    } else {
-                                        studentName
-                                    }
+                                val senderName = when (message.senderId) {
+                                    studentId -> studentName
+                                    ownerId -> ownerName
+                                    else -> "Participant"
+                                }
 
                                 ChatMessageBubble(
                                     message = message,
@@ -360,7 +357,7 @@ fun BedInquiryChatScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
 
-                    androidx.compose.material3.OutlinedTextField(
+                    OutlinedTextField(
                         value = messageText,
                         onValueChange = {
                             if (it.length <= 2000) {
@@ -393,6 +390,7 @@ fun BedInquiryChatScreen(
                                         )
 
                                         messageText = ""
+
                                     } catch (error: Exception) {
                                         sendError = error.localizedMessage
                                             ?: "Message could not be sent. Please try again."
@@ -457,13 +455,7 @@ private fun ChatMessageBubble(
                 )
             ) {
                 Text(
-                    text = senderName.ifBlank {
-                        if (message.senderRole == "OWNER") {
-                            "Property Owner"
-                        } else {
-                            "Student"
-                        }
-                    },
+                    text = senderName,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
