@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -286,76 +287,85 @@ fun StudentBookingsScreen(
             )
         }
     ) { paddingValues ->
-        Column(
+        PullToRefreshBox(
+            isRefreshing = state.isLoading,
+            onRefresh = {
+                viewModel.observeStudentBookings()
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp)
         ) {
-            Text(
-                text = "Your booking requests and their latest status",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            state.message?.let {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+            ) {
                 Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(vertical = 8.dp)
+                    text = "Your booking requests and their latest status",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
 
-            state.error?.let {
-                Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
-            }
+                Spacer(modifier = Modifier.height(12.dp))
 
-            when {
-                state.isLoading && state.bookings.isEmpty() -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.padding(24.dp)
-                    )
-                }
-
-                state.bookings.isEmpty() -> {
+                state.message?.let {
                     Text(
-                        text = "You haven't made any booking requests yet.",
-                        modifier = Modifier.padding(top = 24.dp),
-                        style = MaterialTheme.typography.bodyLarge
+                        text = it,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(vertical = 8.dp)
                     )
                 }
 
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(
-                            items = state.bookings,
-                            key = { it.id }
-                        ) { booking ->
-                            StudentBookingCard(
-                                booking = booking,
-                                isSubmitting = state.isSubmitting,
-                                onCancelClick = {
-                                    bookingToCancel = booking
-                                },
-                                onMoveOutClick = {
-                                    viewModel.clearMessages()
-                                    bookingForMoveOut = booking
-                                },
-                                onExtensionClick = {
-                                    viewModel.clearMessages()
-                                    extensionDaysText = "7"
-                                    bookingForExtension = booking
-                                }
-                            )
+                state.error?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
+
+                when {
+                    state.isLoading && state.bookings.isEmpty() -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.padding(24.dp)
+                        )
+                    }
+
+                    state.bookings.isEmpty() -> {
+                        Text(
+                            text = "You haven't made any booking requests yet.",
+                            modifier = Modifier.padding(top = 24.dp),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(
+                                items = state.bookings,
+                                key = { it.id }
+                            ) { booking ->
+                                StudentBookingCard(
+                                    booking = booking,
+                                    isSubmitting = state.isSubmitting,
+                                    onCancelClick = {
+                                        bookingToCancel = booking
+                                    },
+                                    onMoveOutClick = {
+                                        viewModel.clearMessages()
+                                        bookingForMoveOut = booking
+                                    },
+                                    onExtensionClick = {
+                                        viewModel.clearMessages()
+                                        extensionDaysText = "7"
+                                        bookingForExtension = booking
+                                    }
+                                )
+                            }
                         }
                     }
                 }

@@ -1077,6 +1077,57 @@ class BookingRepository(
 
     // OWNER: UPDATE INQUIRY STATUS / REPLY
 
+    // OWNER: OBSERVE ALL INQUIRIES FOR THE SIGNED-IN OWNER
+
+    fun observeOwnerBedInquiries(): Flow<List<BedInquiry>> = callbackFlow {
+        val uid = currentUid()
+
+        val registration: ListenerRegistration =
+            firestore.collection("bedInquiries")
+                .whereEqualTo("ownerId", uid)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        close(error)
+                        return@addSnapshotListener
+                    }
+
+                    val inquiries = snapshot?.documents.orEmpty().map { doc ->
+                        BedInquiry(
+                            id = doc.id,
+                            studentId = doc.getString("studentId").orEmpty(),
+                            studentName = doc.getString("studentName").orEmpty(),
+                            studentEmail = doc.getString("studentEmail").orEmpty(),
+                            studentPhone = doc.getString("studentPhone").orEmpty(),
+                            ownerId = doc.getString("ownerId").orEmpty(),
+                            propertyId = doc.getString("propertyId").orEmpty(),
+                            propertyName = doc.getString("propertyName").orEmpty(),
+                            roomId = doc.getString("roomId").orEmpty(),
+                            roomNumber = doc.getString("roomNumber").orEmpty(),
+                            bedId = doc.getString("bedId").orEmpty(),
+                            bedNumber = doc.getString("bedNumber").orEmpty(),
+                            requestedMoveInDate =
+                                doc.getString("requestedMoveInDate").orEmpty(),
+                            expectedAvailableDate =
+                                doc.getString("expectedAvailableDate").orEmpty(),
+                            message = doc.getString("message").orEmpty(),
+                            status = doc.getString("status")
+                                ?: BedInquiryStatus.PENDING.name,
+                            ownerReply = doc.getString("ownerReply").orEmpty(),
+                            createdAt = doc.getTimestamp("createdAt"),
+                            updatedAt = doc.getTimestamp("updatedAt")
+                        )
+                    }.sortedByDescending {
+                        it.createdAt?.toDate()?.time ?: 0L
+                    }
+
+                    trySend(inquiries)
+                }
+
+        awaitClose {
+            registration.remove()
+        }
+    }
+
     suspend fun updateBedInquiry(
         inquiryId: String,
         status: BedInquiryStatus,

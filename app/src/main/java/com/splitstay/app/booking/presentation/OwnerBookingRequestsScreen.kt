@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -62,6 +63,8 @@ fun OwnerBookingRequestsScreen(
         viewModel.observeOwnerBookings()
         viewModel.observeOwnerBedInquiries()
     }
+
+    val isRefreshing = state.isLoading || state.isLoadingOwnerInquiries
 
     val groupedBedKeys = remember(
         state.bookings,
@@ -129,319 +132,333 @@ fun OwnerBookingRequestsScreen(
             )
         }
     ) { paddingValues ->
-        Column(
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                viewModel.observeOwnerBookings()
+                viewModel.observeOwnerBedInquiries()
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp)
         ) {
-            Text(
-                text = "All requests are organized by property, room and bed.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Text(
-                text = "Booking decisions and inquiry replies update the same Firestore records shown in Room & Bed Management.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            state.message?.let {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+            ) {
                 Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(vertical = 8.dp)
+                    text = "All requests are organized by property, room and bed.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
 
-            state.error?.let {
                 Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(vertical = 8.dp)
+                    text = "Booking decisions and inquiry replies update the same Firestore records shown in Room & Bed Management.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
 
-            state.ownerInquiryError?.let {
-                Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
-            }
+                Spacer(modifier = Modifier.height(12.dp))
 
-            when {
-                (state.isLoading || state.isLoadingOwnerInquiries) &&
-                        groupedBedKeys.isEmpty() -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.padding(24.dp)
-                    )
-                }
-
-                groupedBedKeys.isEmpty() -> {
+                state.message?.let {
                     Text(
-                        text = "No booking requests or bed inquiries found yet.",
-                        modifier = Modifier.padding(top = 24.dp),
-                        style = MaterialTheme.typography.bodyLarge
+                        text = it,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(vertical = 8.dp)
                     )
                 }
 
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        items(
-                            items = groupedBedKeys,
-                            key = { it.stableKey }
-                        ) { bedKey ->
+                state.error?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
 
-                            val bedBookings = state.bookings.filter { booking ->
-                                booking.propertyId == bedKey.propertyId &&
-                                        booking.roomId == bedKey.roomId &&
-                                        booking.bedId == bedKey.bedId
-                            }
+                state.ownerInquiryError?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
 
-                            val bedInquiries = state.ownerBedInquiries.filter { inquiry ->
-                                inquiry.propertyId == bedKey.propertyId &&
-                                        inquiry.roomId == bedKey.roomId &&
-                                        inquiry.bedId == bedKey.bedId
-                            }
+                when {
+                    (state.isLoading || state.isLoadingOwnerInquiries) &&
+                            groupedBedKeys.isEmpty() -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.padding(24.dp)
+                        )
+                    }
 
-                            val propertyName =
-                                bedBookings.firstOrNull()?.propertyName
-                                    ?: bedInquiries.firstOrNull()?.propertyName
-                                    ?: "Property"
+                    groupedBedKeys.isEmpty() -> {
+                        Text(
+                            text = "No booking requests or bed inquiries found yet.",
+                            modifier = Modifier.padding(top = 24.dp),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
 
-                            val roomNumber =
-                                bedBookings.firstOrNull()?.roomNumber
-                                    ?: bedInquiries.firstOrNull()?.roomNumber
-                                    ?: bedKey.roomId
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            items(
+                                items = groupedBedKeys,
+                                key = { it.stableKey }
+                            ) { bedKey ->
 
-                            val bedNumber =
-                                bedBookings.firstOrNull()?.bedNumber
-                                    ?: bedInquiries.firstOrNull()?.bedNumber
-                                    ?: bedKey.bedId
+                                val bedBookings = state.bookings.filter { booking ->
+                                    booking.propertyId == bedKey.propertyId &&
+                                            booking.roomId == bedKey.roomId &&
+                                            booking.bedId == bedKey.bedId
+                                }
 
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surface
-                                ),
-                                elevation = CardDefaults.cardElevation(
-                                    defaultElevation = 2.dp
-                                )
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                val bedInquiries =
+                                    state.ownerBedInquiries.filter { inquiry ->
+                                        inquiry.propertyId == bedKey.propertyId &&
+                                                inquiry.roomId == bedKey.roomId &&
+                                                inquiry.bedId == bedKey.bedId
+                                    }
+
+                                val propertyName =
+                                    bedBookings.firstOrNull()?.propertyName
+                                        ?: bedInquiries.firstOrNull()?.propertyName
+                                        ?: "Property"
+
+                                val roomNumber =
+                                    bedBookings.firstOrNull()?.roomNumber
+                                        ?: bedInquiries.firstOrNull()?.roomNumber
+                                        ?: bedKey.roomId
+
+                                val bedNumber =
+                                    bedBookings.firstOrNull()?.bedNumber
+                                        ?: bedInquiries.firstOrNull()?.bedNumber
+                                        ?: bedKey.bedId
+
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    ),
+                                    elevation = CardDefaults.cardElevation(
+                                        defaultElevation = 2.dp
+                                    )
                                 ) {
-                                    Text(
-                                        propertyName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-
-                                    Text(
-                                        "Room $roomNumber • Bed $bedNumber",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-
-                                    Text(
-                                        "Current Occupant Requests",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-
-                                    val occupantBookings = bedBookings.filter {
-                                        it.status == BookingStatus.APPROVED.name
-                                    }
-
-                                    if (occupantBookings.isEmpty()) {
-                                        Text(
-                                            "No active approved occupant booking for this bed."
-                                        )
-                                    } else {
-                                        occupantBookings.forEach { booking ->
-                                            OwnerBookingCard(
-                                                booking = booking,
-                                                isSubmitting = state.isSubmitting,
-                                                onApprove = {
-                                                    viewModel.approveBooking(booking.id)
-                                                },
-                                                onReject = {
-                                                    viewModel.rejectBooking(booking.id)
-                                                },
-                                                onApproveMoveOut = {
-                                                    viewModel.approveMoveOutRequest(
-                                                        booking.id
-                                                    )
-                                                },
-                                                onRejectMoveOut = {
-                                                    viewModel.rejectMoveOutRequest(
-                                                        booking.id
-                                                    )
-                                                },
-                                                onApproveExtension = {
-                                                    viewModel.approveExtensionRequest(
-                                                        booking.id
-                                                    )
-                                                },
-                                                onRejectExtension = {
-                                                    viewModel.rejectExtensionRequest(
-                                                        booking.id
-                                                    )
-                                                },
-                                                onConfirmVacated = {
-                                                    viewModel.confirmStudentVacated(
-                                                        bookingId = booking.id,
-                                                        actualVacatedDate =
-                                                            LocalDate.now().toString()
-                                                    )
-                                                }
-                                            )
-                                        }
-                                    }
-
-                                    val pendingBookings = bedBookings.filter {
-                                        it.status == BookingStatus.PENDING.name
-                                    }
-
-                                    if (pendingBookings.isNotEmpty()) {
-                                        Text(
-                                            "New Move-in Booking Requests",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-
-                                        pendingBookings.forEach { booking ->
-                                            OwnerBookingCard(
-                                                booking = booking,
-                                                isSubmitting = state.isSubmitting,
-                                                onApprove = {
-                                                    viewModel.approveBooking(booking.id)
-                                                },
-                                                onReject = {
-                                                    viewModel.rejectBooking(booking.id)
-                                                },
-                                                onApproveMoveOut = {
-                                                    viewModel.approveMoveOutRequest(
-                                                        booking.id
-                                                    )
-                                                },
-                                                onRejectMoveOut = {
-                                                    viewModel.rejectMoveOutRequest(
-                                                        booking.id
-                                                    )
-                                                },
-                                                onApproveExtension = {
-                                                    viewModel.approveExtensionRequest(
-                                                        booking.id
-                                                    )
-                                                },
-                                                onRejectExtension = {
-                                                    viewModel.rejectExtensionRequest(
-                                                        booking.id
-                                                    )
-                                                },
-                                                onConfirmVacated = {
-                                                    viewModel.confirmStudentVacated(
-                                                        bookingId = booking.id,
-                                                        actualVacatedDate =
-                                                            LocalDate.now().toString()
-                                                    )
-                                                }
-                                            )
-                                        }
-                                    }
-
-                                    val historyBookings = bedBookings.filter {
-                                        it.status != BookingStatus.APPROVED.name &&
-                                                it.status != BookingStatus.PENDING.name
-                                    }
-
-                                    if (historyBookings.isNotEmpty()) {
-                                        Text(
-                                            "Previous Booking Records",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-
-                                        historyBookings.forEach { booking ->
-                                            OwnerBookingCard(
-                                                booking = booking,
-                                                isSubmitting = state.isSubmitting,
-                                                onApprove = {
-                                                    viewModel.approveBooking(booking.id)
-                                                },
-                                                onReject = {
-                                                    viewModel.rejectBooking(booking.id)
-                                                },
-                                                onApproveMoveOut = {
-                                                    viewModel.approveMoveOutRequest(
-                                                        booking.id
-                                                    )
-                                                },
-                                                onRejectMoveOut = {
-                                                    viewModel.rejectMoveOutRequest(
-                                                        booking.id
-                                                    )
-                                                },
-                                                onApproveExtension = {
-                                                    viewModel.approveExtensionRequest(
-                                                        booking.id
-                                                    )
-                                                },
-                                                onRejectExtension = {
-                                                    viewModel.rejectExtensionRequest(
-                                                        booking.id
-                                                    )
-                                                },
-                                                onConfirmVacated = {
-                                                    viewModel.confirmStudentVacated(
-                                                        bookingId = booking.id,
-                                                        actualVacatedDate =
-                                                            LocalDate.now().toString()
-                                                    )
-                                                }
-                                            )
-                                        }
-                                    }
-
-                                    Text(
-                                        "New Bed Requests",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-
-                                    Text(
-                                        "These are inquiries from prospective students. They do not reserve or lock the bed.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-
-                                    if (state.isLoadingOwnerInquiries &&
-                                        bedInquiries.isEmpty()
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        CircularProgressIndicator()
-                                    } else if (bedInquiries.isEmpty()) {
-                                        Text("No prospective-student inquiries for this bed.")
-                                    } else {
-                                        bedInquiries.forEach { inquiry ->
-                                            OwnerBedInquiryCard(
-                                                inquiry = inquiry,
-                                                isSubmitting = state.isSubmitting,
-                                                onUpdate = { status, reply ->
-                                                    viewModel.updateBedInquiry(
-                                                        inquiryId = inquiry.id,
-                                                        status = status,
-                                                        ownerReply = reply
-                                                    )
-                                                }
+                                        Text(
+                                            propertyName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+
+                                        Text(
+                                            "Room $roomNumber • Bed $bedNumber",
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+
+                                        Text(
+                                            "Current Occupant Requests",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+
+                                        val occupantBookings = bedBookings.filter {
+                                            it.status == BookingStatus.APPROVED.name
+                                        }
+
+                                        if (occupantBookings.isEmpty()) {
+                                            Text(
+                                                "No active approved occupant booking for this bed."
                                             )
+                                        } else {
+                                            occupantBookings.forEach { booking ->
+                                                OwnerBookingCard(
+                                                    booking = booking,
+                                                    isSubmitting = state.isSubmitting,
+                                                    onApprove = {
+                                                        viewModel.approveBooking(booking.id)
+                                                    },
+                                                    onReject = {
+                                                        viewModel.rejectBooking(booking.id)
+                                                    },
+                                                    onApproveMoveOut = {
+                                                        viewModel.approveMoveOutRequest(
+                                                            booking.id
+                                                        )
+                                                    },
+                                                    onRejectMoveOut = {
+                                                        viewModel.rejectMoveOutRequest(
+                                                            booking.id
+                                                        )
+                                                    },
+                                                    onApproveExtension = {
+                                                        viewModel.approveExtensionRequest(
+                                                            booking.id
+                                                        )
+                                                    },
+                                                    onRejectExtension = {
+                                                        viewModel.rejectExtensionRequest(
+                                                            booking.id
+                                                        )
+                                                    },
+                                                    onConfirmVacated = {
+                                                        viewModel.confirmStudentVacated(
+                                                            bookingId = booking.id,
+                                                            actualVacatedDate =
+                                                                LocalDate.now().toString()
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        }
+
+                                        val pendingBookings = bedBookings.filter {
+                                            it.status == BookingStatus.PENDING.name
+                                        }
+
+                                        if (pendingBookings.isNotEmpty()) {
+                                            Text(
+                                                "New Move-in Booking Requests",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+
+                                            pendingBookings.forEach { booking ->
+                                                OwnerBookingCard(
+                                                    booking = booking,
+                                                    isSubmitting = state.isSubmitting,
+                                                    onApprove = {
+                                                        viewModel.approveBooking(booking.id)
+                                                    },
+                                                    onReject = {
+                                                        viewModel.rejectBooking(booking.id)
+                                                    },
+                                                    onApproveMoveOut = {
+                                                        viewModel.approveMoveOutRequest(
+                                                            booking.id
+                                                        )
+                                                    },
+                                                    onRejectMoveOut = {
+                                                        viewModel.rejectMoveOutRequest(
+                                                            booking.id
+                                                        )
+                                                    },
+                                                    onApproveExtension = {
+                                                        viewModel.approveExtensionRequest(
+                                                            booking.id
+                                                        )
+                                                    },
+                                                    onRejectExtension = {
+                                                        viewModel.rejectExtensionRequest(
+                                                            booking.id
+                                                        )
+                                                    },
+                                                    onConfirmVacated = {
+                                                        viewModel.confirmStudentVacated(
+                                                            bookingId = booking.id,
+                                                            actualVacatedDate =
+                                                                LocalDate.now().toString()
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        }
+
+                                        val historyBookings = bedBookings.filter {
+                                            it.status != BookingStatus.APPROVED.name &&
+                                                    it.status != BookingStatus.PENDING.name
+                                        }
+
+                                        if (historyBookings.isNotEmpty()) {
+                                            Text(
+                                                "Previous Booking Records",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+
+                                            historyBookings.forEach { booking ->
+                                                OwnerBookingCard(
+                                                    booking = booking,
+                                                    isSubmitting = state.isSubmitting,
+                                                    onApprove = {
+                                                        viewModel.approveBooking(booking.id)
+                                                    },
+                                                    onReject = {
+                                                        viewModel.rejectBooking(booking.id)
+                                                    },
+                                                    onApproveMoveOut = {
+                                                        viewModel.approveMoveOutRequest(
+                                                            booking.id
+                                                        )
+                                                    },
+                                                    onRejectMoveOut = {
+                                                        viewModel.rejectMoveOutRequest(
+                                                            booking.id
+                                                        )
+                                                    },
+                                                    onApproveExtension = {
+                                                        viewModel.approveExtensionRequest(
+                                                            booking.id
+                                                        )
+                                                    },
+                                                    onRejectExtension = {
+                                                        viewModel.rejectExtensionRequest(
+                                                            booking.id
+                                                        )
+                                                    },
+                                                    onConfirmVacated = {
+                                                        viewModel.confirmStudentVacated(
+                                                            bookingId = booking.id,
+                                                            actualVacatedDate =
+                                                                LocalDate.now().toString()
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        }
+
+                                        Text(
+                                            "New Bed Requests",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+
+                                        Text(
+                                            "These are inquiries from prospective students. They do not reserve or lock the bed.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+
+                                        if (
+                                            state.isLoadingOwnerInquiries &&
+                                            bedInquiries.isEmpty()
+                                        ) {
+                                            CircularProgressIndicator()
+                                        } else if (bedInquiries.isEmpty()) {
+                                            Text(
+                                                "No prospective-student inquiries for this bed."
+                                            )
+                                        } else {
+                                            bedInquiries.forEach { inquiry ->
+                                                OwnerBedInquiryCard(
+                                                    inquiry = inquiry,
+                                                    isSubmitting = state.isSubmitting,
+                                                    onUpdate = { status, reply ->
+                                                        viewModel.updateBedInquiry(
+                                                            inquiryId = inquiry.id,
+                                                            status = status,
+                                                            ownerReply = reply
+                                                        )
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -727,7 +744,8 @@ private fun OwnerBookingCard(
                     }
                 }
 
-                if (booking.moveOutRequestStatus ==
+                if (
+                    booking.moveOutRequestStatus ==
                     MoveOutRequestStatus.APPROVED.name
                 ) {
                     Text(
@@ -777,7 +795,8 @@ private fun OwnerBookingCard(
                         }
                     }
 
-                    if (booking.extensionRequestStatus ==
+                    if (
+                        booking.extensionRequestStatus ==
                         ExtensionRequestStatus.APPROVED.name
                     ) {
                         Text(
@@ -787,7 +806,8 @@ private fun OwnerBookingCard(
                         )
                     }
 
-                    if (booking.extensionRequestStatus ==
+                    if (
+                        booking.extensionRequestStatus ==
                         ExtensionRequestStatus.REJECTED.name
                     ) {
                         Text(
