@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +41,7 @@ fun StudentPropertyDetailsScreen(
     onBack: () -> Unit,
     onViewRooms: () -> Unit,
     onRetry: () -> Unit
-)  {
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -53,162 +54,168 @@ fun StudentPropertyDetailsScreen(
             )
         }
     ) { padding ->
-        when {
-            property != null -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
+        PullToRefreshBox(
+            isRefreshing = isLoading,
+            onRefresh = onRetry,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            when {
+                property != null -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Column(modifier = Modifier.padding(20.dp)) {
-                            Text(
-                                text = property.propertyName,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer
                             )
+                        ) {
+                            Column(modifier = Modifier.padding(20.dp)) {
+                                Text(
+                                    text = property.propertyName,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
 
-                            Text(
-                                text = "${property.propertyType} • ${property.genderPreference}",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                Text(
+                                    text = "${property.propertyType} • ${property.genderPreference}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                Text(
+                                    text = "₹${String.format(Locale("en", "IN"), "%,.0f", property.monthlyRent)}",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+
+                                Text(
+                                    text = "Monthly rent",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+
+                        DetailsSection(title = "Location") {
+                            DetailRow(
+                                label = "Address",
+                                value = property.address
                             )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Text(
-                                text = "₹${String.format(Locale("en", "IN"), "%,.0f", property.monthlyRent)}",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            DetailRow(
+                                label = "City",
+                                value = property.city
                             )
-
-                            Text(
-                                text = "Monthly rent",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            DetailRow(
+                                label = "Pincode",
+                                value = property.pincode
                             )
                         }
-                    }
 
-                    DetailsSection(title = "Location") {
-                        DetailRow(
-                            label = "Address",
-                            value = property.address
-                        )
-                        DetailRow(
-                            label = "City",
-                            value = property.city
-                        )
-                        DetailRow(
-                            label = "Pincode",
-                            value = property.pincode
-                        )
-                    }
-
-                    DetailsSection(title = "Property information") {
-                        DetailRow(
-                            label = "Property type",
-                            value = property.propertyType
-                        )
-                        DetailRow(
-                            label = "Accommodation",
-                            value = property.genderPreference
-                        )
-                    }
-
-                    if (property.description.isNotBlank()) {
-                        DetailsSection(title = "About this property") {
-                            Text(
-                                text = property.description,
-                                style = MaterialTheme.typography.bodyLarge
+                        DetailsSection(title = "Property information") {
+                            DetailRow(
+                                label = "Property type",
+                                value = property.propertyType
+                            )
+                            DetailRow(
+                                label = "Accommodation",
+                                value = property.genderPreference
                             )
                         }
-                    }
 
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Room and bed availability",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                        if (property.description.isNotBlank()) {
+                            DetailsSection(title = "About this property") {
+                                Text(
+                                    text = property.description,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                            }
+                        }
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text(
+                                    text = "Room and bed availability",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
 
-                            Text(
-                                text = "Explore rooms and check live bed availability."
-                            )
+                                Spacer(modifier = Modifier.height(8.dp))
 
-                            Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = "Explore rooms and check live bed availability."
+                                )
 
-                            Button(
-                                onClick = onViewRooms,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("View available rooms")
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Button(
+                                    onClick = onViewRooms,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("View available rooms")
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            isLoading -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    CircularProgressIndicator()
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text("Loading property details...")
-                }
-            }
-
-            else -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = errorMessage ?: "Property details are not available.",
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(onClick = onRetry) {
-                        Text("Try again")
-                    }
-                    Text(
-                        text = "You can also go back to Explore.",
-                        modifier = Modifier.padding(top = 8.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedButton(
-                        onClick = onBack,
-                        modifier = Modifier.padding(top = 8.dp)
+                isLoading -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Text("Back to Explore")
+                        CircularProgressIndicator()
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("Loading property details...")
+                    }
+                }
+
+                else -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = errorMessage ?: "Property details are not available.",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(onClick = onRetry) {
+                            Text("Try again")
+                        }
+                        Text(
+                            text = "You can also go back to Explore.",
+                            modifier = Modifier.padding(top = 8.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = onBack,
+                            modifier = Modifier.padding(top = 8.dp)
+                        ) {
+                            Text("Back to Explore")
+                        }
                     }
                 }
             }

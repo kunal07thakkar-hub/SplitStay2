@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -285,157 +286,164 @@ fun StudentBedsScreen(
             )
         }
     ) { padding ->
-        Column(
+        PullToRefreshBox(
+            isRefreshing = isLoading,
+            onRefresh = onRetry,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp)
         ) {
-            Text(
-                text = "Room $roomNumber",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusLegend("Available", Color(0xFFDCFCE7), Color(0xFF166534))
-                StatusLegend("Notice", Color(0xFFFEF3C7), Color(0xFF92400E))
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusLegend("Locked", Color(0xFFFFEDD5), Color(0xFF9A3412))
-                StatusLegend("Occupied", Color(0xFFE2E8F0), Color(0xFF475569))
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            bookingMessage?.let {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp)
+            ) {
                 Text(
-                    text = it,
-                    color = Color(0xFF166534),
-                    style = MaterialTheme.typography.bodyMedium
+                    text = "Room $roomNumber",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-            }
 
-            bookingError?.let {
-                Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium
-                )
                 Spacer(modifier = Modifier.height(8.dp))
-            }
 
-            inquiryMessage?.let {
-                Text(
-                    text = it,
-                    color = Color(0xFF166534),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            inquiryError?.let {
-                Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            if (isSubmittingBooking || isSubmittingInquiry) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CircularProgressIndicator()
-                    Text("Please wait...")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatusLegend("Available", Color(0xFFDCFCE7), Color(0xFF166534))
+                    StatusLegend("Notice", Color(0xFFFEF3C7), Color(0xFF92400E))
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
 
-            when {
-                isLoading && beds.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 40.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatusLegend("Locked", Color(0xFFFFEDD5), Color(0xFF9A3412))
+                    StatusLegend("Occupied", Color(0xFFE2E8F0), Color(0xFF475569))
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                bookingMessage?.let {
+                    Text(
+                        text = it,
+                        color = Color(0xFF166534),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                bookingError?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                inquiryMessage?.let {
+                    Text(
+                        text = it,
+                        color = Color(0xFF166534),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                inquiryError?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                if (isSubmittingBooking || isSubmittingInquiry) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CircularProgressIndicator()
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("Loading bed availability...")
+                        Text("Please wait...")
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                errorMessage != null && beds.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = errorMessage,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(onClick = onRetry) {
-                            Text("Try again")
+                when {
+                    isLoading && beds.isEmpty() -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 40.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            CircularProgressIndicator()
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("Loading bed availability...")
                         }
                     }
-                }
 
-                beds.isEmpty() -> {
-                    Text(
-                        text = "No beds have been added to this room yet.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                else -> {
-                    Text(
-                        text = "${beds.size} beds listed",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(items = beds, key = { it.id }) { bed ->
-                            BedResultCard(
-                                bed = bed,
-                                bookingEnabled = !isSubmittingBooking,
-                                inquiryEnabled = !isSubmittingInquiry,
-                                onRequestBooking = {
-                                    onClearBookingMessages()
-                                    bookingDatePickerState.selectedDateMillis =
-                                        today.atStartOfDay(ZoneOffset.UTC)
-                                            .toInstant()
-                                            .toEpochMilli()
-                                    selectedBed = bed
-                                    showMoveInPicker = true
-                                },
-                                onInquire = {
-                                    onClearInquiryMessages()
-                                    inquiryDatePickerState.selectedDateMillis =
-                                        today.atStartOfDay(ZoneOffset.UTC)
-                                            .toInstant()
-                                            .toEpochMilli()
-                                    inquiryText = ""
-                                    inquiryBed = bed
-                                    showInquiryDialog = true
-                                }
+                    errorMessage != null && beds.isEmpty() -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = errorMessage,
+                                color = MaterialTheme.colorScheme.error
                             )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(onClick = onRetry) {
+                                Text("Try again")
+                            }
+                        }
+                    }
+
+                    beds.isEmpty() -> {
+                        Text(
+                            text = "No beds have been added to this room yet.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    else -> {
+                        Text(
+                            text = "${beds.size} beds listed",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(items = beds, key = { it.id }) { bed ->
+                                BedResultCard(
+                                    bed = bed,
+                                    bookingEnabled = !isSubmittingBooking,
+                                    inquiryEnabled = !isSubmittingInquiry,
+                                    onRequestBooking = {
+                                        onClearBookingMessages()
+                                        bookingDatePickerState.selectedDateMillis =
+                                            today.atStartOfDay(ZoneOffset.UTC)
+                                                .toInstant()
+                                                .toEpochMilli()
+                                        selectedBed = bed
+                                        showMoveInPicker = true
+                                    },
+                                    onInquire = {
+                                        onClearInquiryMessages()
+                                        inquiryDatePickerState.selectedDateMillis =
+                                            today.atStartOfDay(ZoneOffset.UTC)
+                                                .toInstant()
+                                                .toEpochMilli()
+                                        inquiryText = ""
+                                        inquiryBed = bed
+                                        showInquiryDialog = true
+                                    }
+                                )
+                            }
                         }
                     }
                 }
