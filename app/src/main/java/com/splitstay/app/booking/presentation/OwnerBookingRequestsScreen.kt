@@ -485,7 +485,10 @@ private fun OwnerBedInquiryCard(
             )
 
             Text("Preferred move-in: ${inquiry.requestedMoveInDate}")
-            Text("Expected bed availability: ${inquiry.expectedAvailableDate}")
+            Text(
+                "Expected bed availability: " +
+                        inquiry.expectedAvailableDate.ifBlank { "Not yet confirmed" }
+            )
             Text("Phone: ${inquiry.studentPhone.ifBlank { "Not provided" }}")
             Text("Email: ${inquiry.studentEmail.ifBlank { "Not provided" }}")
 

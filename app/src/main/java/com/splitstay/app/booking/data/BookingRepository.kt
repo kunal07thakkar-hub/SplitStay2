@@ -987,11 +987,7 @@ class BookingRepository(
             val expectedDate =
                 bed.getString("expectedAvailableDate").orEmpty()
 
-            if (expectedDate.isBlank()) {
-                throw IllegalStateException(
-                    "The owner has not confirmed an expected availability date for this bed yet."
-                )
-            }
+
 
             val now = Timestamp.now()
 

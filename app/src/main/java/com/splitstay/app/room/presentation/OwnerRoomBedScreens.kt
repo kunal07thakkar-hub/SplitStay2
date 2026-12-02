@@ -1059,8 +1059,10 @@ private fun BedInquiryCard(
                 style = MaterialTheme.typography.titleSmall
             )
 
-            Text("Preferred move-in: ${inquiry.requestedMoveInDate}")
-            Text("Expected bed availability: ${inquiry.expectedAvailableDate}")
+            Text("Preferred move-in: ${inquiry.requestedMoveInDate}")Text(
+                    "Expected bed availability: " +
+                            inquiry.expectedAvailableDate.ifBlank { "Not yet confirmed" }
+                    )
             Text("Phone: ${inquiry.studentPhone.ifBlank { "Not provided" }}")
             Text("Email: ${inquiry.studentEmail.ifBlank { "Not provided" }}")
 
