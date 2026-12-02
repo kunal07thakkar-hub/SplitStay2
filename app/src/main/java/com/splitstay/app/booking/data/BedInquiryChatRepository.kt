@@ -1,7 +1,6 @@
 
 package com.splitstay.app.booking.data
 
-import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -10,6 +9,11 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+
+data class BedInquiryChatParticipants(
+    val studentName: String,
+    val ownerName: String
+)
 
 class BedInquiryChatRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
@@ -25,6 +29,72 @@ class BedInquiryChatRepository(
 
     private fun messagesReference(inquiryId: String) =
         inquiryReference(inquiryId).collection("messages")
+
+    /**
+     * Retrieves the actual saved names of both participants.
+     *
+     * Student name is stored on the bed inquiry.
+     * Owner name is stored separately in publicProfiles so
+     * private account information is not exposed.
+     */
+    suspend fun getParticipantNames(
+        inquiryId: String
+    ): BedInquiryChatParticipants {
+
+        require(inquiryId.isNotBlank()) {
+            "Invalid inquiry."
+        }
+
+        val uid = currentUid()
+
+        val inquiry = inquiryReference(inquiryId)
+            .get()
+            .await()
+
+        if (!inquiry.exists()) {
+            throw IllegalStateException("This inquiry no longer exists.")
+        }
+
+        val studentId = inquiry.getString("studentId").orEmpty()
+        val ownerId = inquiry.getString("ownerId").orEmpty()
+
+        if (uid != studentId && uid != ownerId) {
+            throw IllegalStateException(
+                "You are not allowed to access this conversation."
+            )
+        }
+
+        val studentName = inquiry.getString("studentName")
+            ?.trim()
+            .orEmpty()
+            .ifBlank { "Student" }
+
+        var ownerName = "Property Owner"
+
+        if (ownerId.isNotBlank()) {
+            try {
+                val ownerProfile = firestore
+                    .collection("publicProfiles")
+                    .document(ownerId)
+                    .get()
+                    .await()
+
+                ownerName = ownerProfile
+                    .getString("fullName")
+                    ?.trim()
+                    .orEmpty()
+                    .ifBlank { "Property Owner" }
+            } catch (error: Exception) {
+                // Keep the chat usable if the public profile
+                // has not been created or cannot be loaded.
+            }
+        }
+
+        return BedInquiryChatParticipants(
+            studentName = studentName,
+            ownerName = ownerName
+        )
+    }
 
     fun observeMessages(
         inquiryId: String

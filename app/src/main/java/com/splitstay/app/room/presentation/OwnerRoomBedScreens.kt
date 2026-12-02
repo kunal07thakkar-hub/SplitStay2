@@ -1,4 +1,3 @@
-
 package com.splitstay.app.room.presentation
 
 import androidx.compose.foundation.clickable
@@ -61,7 +60,8 @@ fun OwnerRoomBedManagementScreen(
     roomBedViewModel: RoomBedViewModel,
     bookingViewModel: BookingViewModel,
     onBack: () -> Unit,
-    onRefreshProperties: () -> Unit = {}
+    onRefreshProperties: () -> Unit = {},
+    onOpenChat: (String) -> Unit
 ) {
     var selectedProperty by remember { mutableStateOf<PropertyListing?>(null) }
     var selectedRoom by remember { mutableStateOf<Room?>(null) }
@@ -585,6 +585,9 @@ fun OwnerRoomBedManagementScreen(
                                     BedInquiryCard(
                                         inquiry = inquiry,
                                         isSubmitting = bookingState.isSubmitting,
+                                        onOpenChat = {
+                                            onOpenChat(inquiry.id)
+                                        },
                                         onUpdate = { status, reply ->
                                             bookingViewModel.updateBedInquiry(
                                                 inquiryId = inquiry.id,
@@ -1077,6 +1080,7 @@ private fun CurrentOccupantRequestCard(
 private fun BedInquiryCard(
     inquiry: BedInquiry,
     isSubmitting: Boolean,
+    onOpenChat: () -> Unit,
     onUpdate: (BedInquiryStatus, String) -> Unit
 ) {
     var reply by remember(inquiry.id, inquiry.ownerReply) {
@@ -1110,6 +1114,13 @@ private fun BedInquiryCard(
             }
 
             Text("Status: ${inquiry.status}")
+
+            OutlinedButton(
+                onClick = onOpenChat,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open Private Chat")
+            }
 
             if (inquiry.ownerReply.isNotBlank()) {
                 Text("Your reply: ${inquiry.ownerReply}")

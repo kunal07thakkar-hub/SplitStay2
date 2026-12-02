@@ -16,6 +16,21 @@ class FirestoreUserRepository(
     private fun userDocument(uid: String) =
         firestore.collection("users").document(uid)
 
+    private fun publicProfileDocument(uid: String) =
+        firestore.collection("publicProfiles").document(uid)
+
+    /**
+     * Creates the private user profile and the restricted public profile
+     * together in one Firestore transaction.
+     *
+     * Private profile:
+     * users/{uid}
+     *
+     * Public profile:
+     * publicProfiles/{uid}
+     *
+     * The public profile never contains email or phone number.
+     */
     suspend fun createUserProfile(
         uid: String,
         fullName: String,
@@ -45,7 +60,15 @@ class FirestoreUserRepository(
         val email = refreshedUser.email
             ?: throw IllegalStateException("Email address not found.")
 
-        val status = when (role) {
+        val cleanName = fullName.trim()
+
+        require(cleanName.isNotBlank()) {
+            "Please enter your full name."
+        }
+
+        val normalizedRole = role.trim().uppercase()
+
+        val status = when (normalizedRole) {
             "STUDENT" -> "ACTIVE"
             "OWNER" -> "PENDING_KYC"
             else -> throw IllegalArgumentException("Invalid account role.")
@@ -53,17 +76,28 @@ class FirestoreUserRepository(
 
         val profile = UserProfile(
             uid = uid,
-            fullName = fullName,
+            fullName = cleanName,
             email = email,
             phoneNumber = mobileNumber,
-            role = role,
+            role = normalizedRole,
             accountStatus = status,
             propertyName = propertyName
         )
 
+        val publicProfile = mapOf(
+            "uid" to uid,
+            "fullName" to cleanName,
+            "role" to normalizedRole
+        )
+
         firestore.runTransaction { transaction ->
+
             val documentRef = userDocument(uid)
+            val publicDocumentRef = publicProfileDocument(uid)
+
             val existingDocument = transaction.get(documentRef)
+            val existingPublicDocument =
+                transaction.get(publicDocumentRef)
 
             if (existingDocument.exists()) {
                 throw IllegalStateException(
@@ -71,14 +105,72 @@ class FirestoreUserRepository(
                 )
             }
 
+            if (existingPublicDocument.exists()) {
+                throw IllegalStateException(
+                    "A public profile already exists for this account."
+                )
+            }
+
             transaction.set(documentRef, profile)
+            transaction.set(publicDocumentRef, publicProfile)
+
             null
         }.await()
 
         return profile
     }
 
+    /**
+     * Synchronizes the public profile for existing users.
+     *
+     * This is important for accounts created before the publicProfiles
+     * collection was introduced.
+     */
+    private suspend fun syncPublicProfile(profile: UserProfile) {
+
+        val currentUser = firebaseAuth.currentUser
+            ?: throw IllegalStateException("Please sign in again.")
+
+        require(currentUser.uid == profile.uid) {
+            "Account mismatch. Please sign in again."
+        }
+
+        val cleanName = profile.fullName.trim()
+
+        require(cleanName.isNotBlank()) {
+            "Your saved profile name is missing."
+        }
+
+        val normalizedRole = profile.role.trim().uppercase()
+
+        require(normalizedRole in listOf("STUDENT", "OWNER")) {
+            "Invalid account role."
+        }
+
+        val publicProfile = mapOf(
+            "uid" to profile.uid,
+            "fullName" to cleanName,
+            "role" to normalizedRole
+        )
+
+        publicProfileDocument(profile.uid)
+            .set(publicProfile)
+            .await()
+    }
+
+    /**
+     * Loads the signed-in user's private profile and ensures
+     * the matching public profile exists.
+     */
     suspend fun getUserProfile(uid: String): UserProfile? {
+
+        val currentUser = firebaseAuth.currentUser
+            ?: throw IllegalStateException("Please sign in again.")
+
+        require(currentUser.uid == uid) {
+            "You are not allowed to access this profile."
+        }
+
         val snapshot = userDocument(uid).get().await()
 
         if (!snapshot.exists()) {
@@ -92,7 +184,11 @@ class FirestoreUserRepository(
                 "PROFILE_DATA_EMPTY: users/$uid"
             )
 
-        return data.toUserProfile(uid)
+        val profile = data.toUserProfile(uid)
+
+        syncPublicProfile(profile)
+
+        return profile
     }
 
     /**
@@ -102,6 +198,7 @@ class FirestoreUserRepository(
      * emitted to collectors without requiring another sign-in.
      */
     fun observeUserProfile(uid: String): Flow<UserProfile?> = callbackFlow {
+
         val registration = userDocument(uid)
             .addSnapshotListener { snapshot, error ->
 
@@ -127,6 +224,7 @@ class FirestoreUserRepository(
     private fun Map<String, Any?>.toUserProfile(
         documentUid: String
     ): UserProfile {
+
         return UserProfile(
             uid = this["uid"] as? String ?: documentUid,
             fullName = this["fullName"] as? String ?: "",

@@ -17,7 +17,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -26,7 +25,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,17 +33,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.firebase.auth.FirebaseAuth
 import com.splitstay.app.booking.data.BedInquiryChatMessage
 import com.splitstay.app.booking.data.BedInquiryChatRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,6 +88,44 @@ fun BedInquiryChatScreen(
         mutableStateOf<String?>(null)
     }
 
+    var studentName by remember(inquiryId) {
+        mutableStateOf("Student")
+    }
+
+    var ownerName by remember(inquiryId) {
+        mutableStateOf("Property Owner")
+    }
+
+    var isLoadingNames by remember(inquiryId) {
+        mutableStateOf(true)
+    }
+
+    var namesError by remember(inquiryId) {
+        mutableStateOf<String?>(null)
+    }
+
+    // Load the actual saved names of both participants.
+    LaunchedEffect(inquiryId, retryKey, repository) {
+        isLoadingNames = true
+        namesError = null
+
+        try {
+            val participants =
+                repository.getParticipantNames(inquiryId)
+
+            studentName = participants.studentName
+            ownerName = participants.ownerName
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            namesError = error.localizedMessage
+                ?: "Unable to load participant names."
+        } finally {
+            isLoadingNames = false
+        }
+    }
+
+    // Observe chat messages.
     LaunchedEffect(inquiryId, retryKey, repository) {
         isLoading = true
         errorMessage = null
@@ -100,8 +134,10 @@ fun BedInquiryChatScreen(
             repository.observeMessages(inquiryId)
                 .catch { error ->
                     if (error is CancellationException) throw error
+
                     errorMessage = error.localizedMessage
                         ?: "Unable to load this conversation."
+
                     isLoading = false
                 }
                 .collect { latestMessages ->
@@ -114,6 +150,7 @@ fun BedInquiryChatScreen(
         } catch (error: Exception) {
             errorMessage = error.localizedMessage
                 ?: "Unable to connect to this conversation."
+
             isLoading = false
         }
     }
@@ -121,6 +158,27 @@ fun BedInquiryChatScreen(
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    val otherParticipantName = remember(
+        currentUserId,
+        messages,
+        studentName,
+        ownerName
+    ) {
+        // The inquiry participant names are used for the header.
+        // Message role is not needed to determine the other person.
+        if (messages.any { it.senderId == currentUserId &&
+                    it.senderRole == "OWNER" }
+        ) {
+            studentName
+        } else if (messages.any { it.senderId == currentUserId &&
+                    it.senderRole == "STUDENT" }
+        ) {
+            ownerName
+        } else {
+            ownerName
         }
     }
 
@@ -133,8 +191,13 @@ fun BedInquiryChatScreen(
                             text = "Inquiry Chat",
                             fontWeight = FontWeight.SemiBold
                         )
+
                         Text(
-                            text = "Private conversation",
+                            text = if (isLoadingNames) {
+                                "Private conversation"
+                            } else {
+                                "Chat with $otherParticipantName"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -148,12 +211,27 @@ fun BedInquiryChatScreen(
             )
         }
     ) { paddingValues ->
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+
+            if (namesError != null) {
+                Text(
+                    text = namesError.orEmpty(),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(
+                        horizontal = 16.dp,
+                        vertical = 4.dp
+                    )
+                )
+            }
+
             when {
+
                 isLoading && messages.isEmpty() -> {
                     Column(
                         modifier = Modifier
@@ -163,7 +241,9 @@ fun BedInquiryChatScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         CircularProgressIndicator()
+
                         Spacer(modifier = Modifier.height(12.dp))
+
                         Text("Loading conversation...")
                     }
                 }
@@ -195,6 +275,7 @@ fun BedInquiryChatScreen(
                 }
 
                 else -> {
+
                     if (errorMessage != null) {
                         Text(
                             text = errorMessage ?: "",
@@ -217,6 +298,7 @@ fun BedInquiryChatScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
+
                             Text(
                                 text = "Start the conversation about this bed inquiry.",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -236,9 +318,18 @@ fun BedInquiryChatScreen(
                                 items = messages,
                                 key = { it.id }
                             ) { message ->
+
+                                val senderName =
+                                    if (message.senderRole == "OWNER") {
+                                        ownerName
+                                    } else {
+                                        studentName
+                                    }
+
                                 ChatMessageBubble(
                                     message = message,
-                                    isMine = message.senderId == currentUserId
+                                    isMine = message.senderId == currentUserId,
+                                    senderName = senderName
                                 )
                             }
                         }
@@ -250,7 +341,10 @@ fun BedInquiryChatScreen(
                 Text(
                     text = it,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(
+                        horizontal = 16.dp,
+                        vertical = 4.dp
+                    )
                 )
             }
 
@@ -265,7 +359,8 @@ fun BedInquiryChatScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
+
+                    androidx.compose.material3.OutlinedTextField(
                         value = messageText,
                         onValueChange = {
                             if (it.length <= 2000) {
@@ -296,6 +391,7 @@ fun BedInquiryChatScreen(
                                             inquiryId = inquiryId,
                                             messageText = textToSend
                                         )
+
                                         messageText = ""
                                     } catch (error: Exception) {
                                         sendError = error.localizedMessage
@@ -325,7 +421,8 @@ fun BedInquiryChatScreen(
 @Composable
 private fun ChatMessageBubble(
     message: BedInquiryChatMessage,
-    isMine: Boolean
+    isMine: Boolean,
+    senderName: String
 ) {
     val bubbleColor = if (isMine) {
         MaterialTheme.colorScheme.primaryContainer
@@ -360,8 +457,12 @@ private fun ChatMessageBubble(
                 )
             ) {
                 Text(
-                    text = if (isMine) "You" else {
-                        if (message.senderRole == "OWNER") "Owner" else "Student"
+                    text = senderName.ifBlank {
+                        if (message.senderRole == "OWNER") {
+                            "Property Owner"
+                        } else {
+                            "Student"
+                        }
                     },
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,

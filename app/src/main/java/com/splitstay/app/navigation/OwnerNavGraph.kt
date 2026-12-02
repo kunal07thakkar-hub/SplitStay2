@@ -117,7 +117,12 @@ fun NavGraphBuilder.ownerNavGraph(
                 propertiesError = propertiesError,
                 roomBedViewModel = roomBedViewModel,
                 bookingViewModel = bookingViewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onOpenChat = { inquiryId ->
+                    navController.navigate(
+                        BedInquiryChat(inquiryId)
+                    )
+                }
             )
         }
 
