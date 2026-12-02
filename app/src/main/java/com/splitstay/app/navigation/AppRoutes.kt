@@ -71,6 +71,11 @@ data object OwnerRoomBedManagement
 data object OwnerBookingRequests
 
 @Serializable
+data class BedInquiryChat(
+    val inquiryId: String
+)
+
+@Serializable
 data object OwnerKycRequired
 
 @Serializable
@@ -78,4 +83,3 @@ data object OwnerPendingApproval
 
 @Serializable
 data object AdminDashboard
-    

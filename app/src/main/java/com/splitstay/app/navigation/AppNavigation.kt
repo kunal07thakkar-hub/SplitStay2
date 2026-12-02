@@ -1,3 +1,4 @@
+
 package com.splitstay.app.navigation
 
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.splitstay.app.RoleSelectionScreen
@@ -33,6 +35,7 @@ import com.splitstay.app.auth.presentation.AuthViewModelFactory
 import com.splitstay.app.auth.presentation.EmailVerificationScreen
 import com.splitstay.app.auth.presentation.OwnerKycScreen
 import com.splitstay.app.booking.data.BookingRepository
+import com.splitstay.app.booking.presentation.BedInquiryChatScreen
 import com.splitstay.app.booking.presentation.BookingViewModel
 import com.splitstay.app.booking.presentation.BookingViewModelFactory
 import com.splitstay.app.kyc.data.LocalKycRepository
@@ -107,6 +110,19 @@ fun AppNavigation(
                             inclusive = true
                         }
                     }
+                }
+            )
+        }
+
+        // SHARED PRIVATE BED-INQUIRY CHAT
+
+        composable<BedInquiryChat> { entry ->
+            val route = entry.toRoute<BedInquiryChat>()
+
+            BedInquiryChatScreen(
+                inquiryId = route.inquiryId,
+                onBack = {
+                    navController.popBackStack()
                 }
             )
         }

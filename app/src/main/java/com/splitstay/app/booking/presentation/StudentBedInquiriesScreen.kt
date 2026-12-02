@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -25,6 +26,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,7 +48,8 @@ private val InquirySecondary = Color(0xFF64748B)
 @Composable
 fun StudentBedInquiriesScreen(
     viewModel: BookingViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenChat: (String) -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -97,66 +101,13 @@ fun StudentBedInquiriesScreen(
             fontSize = 13.sp
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        if (state.isLoadingStudentInquiries &&
-            state.studentBedInquiries.isEmpty()
+        PullToRefreshBox(
+            isRefreshing = state.isLoadingStudentInquiries,
+            onRefresh = { viewModel.refreshStudentBedInquiries() },
+            modifier = Modifier.fillMaxSize()
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 48.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                CircularProgressIndicator(color = InquiryBlue)
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Loading your inquiries...", color = InquirySecondary)
-            }
-        } else if (state.studentInquiryError != null &&
-            state.studentBedInquiries.isEmpty()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = state.studentInquiryError.orEmpty(),
-                    color = MaterialTheme.colorScheme.error
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Button(
-                    onClick = { viewModel.refreshStudentBedInquiries() }
-                ) {
-                    Text("Try again")
-                }
-            }
-        } else if (state.studentBedInquiries.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 48.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "No inquiries yet",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = InquiryText
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "When you enquire about an occupied bed, it will appear here.",
-                    color = InquirySecondary,
-                    fontSize = 13.sp
-                )
-            }
-        } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -166,16 +117,76 @@ fun StudentBedInquiriesScreen(
                         Text(
                             text = state.studentInquiryError.orEmpty(),
                             color = MaterialTheme.colorScheme.error,
-                            fontSize = 13.sp
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(vertical = 8.dp)
                         )
                     }
                 }
 
-                items(
-                    items = state.studentBedInquiries,
-                    key = { it.id }
-                ) { inquiry ->
-                    StudentInquiryCard(inquiry = inquiry)
+                if (state.isLoadingStudentInquiries &&
+                    state.studentBedInquiries.isEmpty()
+                ) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            CircularProgressIndicator(color = InquiryBlue)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                "Loading your inquiries...",
+                                color = InquirySecondary
+                            )
+                        }
+                    }
+                } else if (state.studentBedInquiries.isEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "No inquiries yet",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InquiryText
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = "When you enquire about an occupied bed, it will appear here.",
+                                color = InquirySecondary,
+                                fontSize = 13.sp
+                            )
+
+                            if (state.studentInquiryError != null) {
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Button(
+                                    onClick = {
+                                        viewModel.refreshStudentBedInquiries()
+                                    }
+                                ) {
+                                    Text("Try again")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    items(
+                        items = state.studentBedInquiries,
+                        key = { it.id }
+                    ) { inquiry ->
+                        StudentInquiryCard(
+                            inquiry = inquiry,
+                            onOpenChat = { onOpenChat(inquiry.id) }
+                        )
+                    }
                 }
             }
         }
@@ -184,7 +195,8 @@ fun StudentBedInquiriesScreen(
 
 @Composable
 private fun StudentInquiryCard(
-    inquiry: BedInquiry
+    inquiry: BedInquiry,
+    onOpenChat: () -> Unit
 ) {
     val statusColor = when (inquiry.status.uppercase()) {
         "RESPONDED" -> Color(0xFF15803D)
@@ -246,12 +258,14 @@ private fun StudentInquiryCard(
 
             if (inquiry.message.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
+
                 Text(
                     text = "Your message",
                     color = InquiryText,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp
                 )
+
                 Text(
                     text = inquiry.message,
                     color = InquirySecondary,
@@ -277,6 +291,26 @@ private fun StudentInquiryCard(
                     fontSize = 13.sp
                 )
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = onOpenChat,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = InquiryBlue
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ChatBubbleOutline,
+                    contentDescription = null
+                )
+
+                Spacer(modifier = Modifier.padding(horizontal = 4.dp))
+
+                Text("Open Private Chat")
+            }
         }
     }
 }
@@ -292,7 +326,12 @@ private fun InquiryDetail(
             .padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, color = InquirySecondary, fontSize = 12.sp)
+        Text(
+            label,
+            color = InquirySecondary,
+            fontSize = 12.sp
+        )
+
         Text(
             value,
             color = InquiryText,

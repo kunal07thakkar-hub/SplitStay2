@@ -124,7 +124,12 @@ fun NavGraphBuilder.ownerNavGraph(
         composable<OwnerBookingRequests> {
             OwnerBookingRequestsScreen(
                 viewModel = bookingViewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onOpenChat = { inquiryId ->
+                    navController.navigate(
+                        BedInquiryChat(inquiryId)
+                    )
+                }
             )
         }
     }

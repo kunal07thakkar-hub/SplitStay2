@@ -80,6 +80,11 @@ fun NavGraphBuilder.studentNavGraph(
                 viewModel = bookingViewModel,
                 onBack = {
                     navController.popBackStack()
+                },
+                onOpenChat = { inquiryId ->
+                    navController.navigate(
+                        BedInquiryChat(inquiryId)
+                    )
                 }
             )
         }
