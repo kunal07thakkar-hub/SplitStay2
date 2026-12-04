@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -50,6 +51,7 @@ fun StudentExploreScreen(
     onBack: () -> Unit,
     onPropertyClick: (String) -> Unit
 ) {
+    val locale = LocalConfiguration.current.locales[0]
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
     var selectedGender by remember { mutableStateOf("Any") }
@@ -57,12 +59,12 @@ fun StudentExploreScreen(
 
     val categories = listOf("All", "PG", "Hostel", "Apartment", "Flat", "Co-living")
     val filteredProperties = properties.filter { property ->
-        val query = searchQuery.trim().lowercase(Locale.getDefault())
+        val query = searchQuery.trim().lowercase(locale)
 
         val matchesSearch = query.isBlank() ||
-                property.propertyName.lowercase(Locale.getDefault()).contains(query) ||
-                property.city.lowercase(Locale.getDefault()).contains(query) ||
-                property.address.lowercase(Locale.getDefault()).contains(query)
+                property.propertyName.lowercase(locale).contains(query) ||
+                property.city.lowercase(locale).contains(query) ||
+                property.address.lowercase(locale).contains(query)
 
         val matchesCategory = selectedCategory == "All" ||
                 property.propertyType.equals(selectedCategory, ignoreCase = true)

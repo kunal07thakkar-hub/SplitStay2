@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,7 +42,6 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.text.SimpleDateFormat
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -418,10 +418,12 @@ fun BedInquiryChatScreen(
 
 @Composable
 private fun ChatMessageBubble(
+
     message: BedInquiryChatMessage,
     isMine: Boolean,
     senderName: String
 ) {
+    val locale = LocalConfiguration.current.locales[0]
     val bubbleColor = if (isMine) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
@@ -473,7 +475,7 @@ private fun ChatMessageBubble(
                     Text(
                         text = SimpleDateFormat(
                             "dd MMM, hh:mm a",
-                            Locale.getDefault()
+                            locale,
                         ).format(timestamp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
