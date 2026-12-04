@@ -291,6 +291,7 @@
                                 status = doc.getString("status")
                                     ?: BookingStatus.PENDING.name,
                                 moveInDate = doc.getString("moveInDate").orEmpty(),
+                                moveInDateAt = doc.getTimestamp("moveInDateAt"),
 
                                 ownerDecisionStatus =
                                     doc.getString("ownerDecisionStatus") ?: "PENDING",
@@ -439,6 +440,7 @@
                         "monthlyRent" to (bed.getDouble("monthlyRent") ?: 0.0),
                         "status" to BookingStatus.PENDING.name,
                         "moveInDate" to selectedDate.toString(),
+                        "moveInDateAt" to timestampForAvailability(selectedDate),
 
                         "ownerDecisionStatus" to "PENDING",
                         "tokenAmount" to TOKEN_AMOUNT,
@@ -1903,8 +1905,6 @@
         }
 
         // ---------------------------------------------------------
-        // STUDENT: CANCEL PENDING BOOKING
-        // ---------------------------------------------------------
 
         suspend fun cancelBooking(bookingId: String) {
             val studentUid = verifyStudent()
@@ -1914,43 +1914,100 @@
                 val booking = transaction.get(bookingRef)
 
                 if (!booking.exists() ||
-                    booking.getString("studentId") != studentUid ||
-                    booking.getString("status") != BookingStatus.PENDING.name
+                    booking.getString("studentId") != studentUid
+                ) {
+                    throw IllegalStateException("Booking not found.")
+                }
+
+                val bookingStatus = booking.getString("status").orEmpty()
+                val ownerDecisionStatus =
+                    booking.getString("ownerDecisionStatus") ?: "PENDING"
+                val tokenPaymentStatus =
+                    booking.getString("tokenPaymentStatus") ?: "NOT_STARTED"
+
+                if (bookingStatus !in listOf(
+                        BookingStatus.PENDING.name,
+                        BookingStatus.APPROVED.name
+                    )
                 ) {
                     throw IllegalStateException(
-                        "Only your pending booking can be cancelled."
+                        "This booking cannot be cancelled."
                     )
                 }
 
-                // A student can cancel before the owner has approved the request.
-                // Once approved, payment/owner decision must be handled separately.
-                if ((booking.getString("ownerDecisionStatus") ?: "PENDING") !=
-                    "PENDING"
-                ) {
+                if (ownerDecisionStatus !in listOf("PENDING", "APPROVED")) {
                     throw IllegalStateException(
-                        "The owner has already approved this booking. Contact the owner if you need to cancel it."
+                        "This booking cannot be cancelled in its current state."
                     )
                 }
 
-                val bedRef = bedReference(
-                    booking.getString("propertyId").orEmpty(),
-                    booking.getString("roomId").orEmpty(),
-                    booking.getString("bedId").orEmpty()
-                )
-                val bed = transaction.get(bedRef)
-
-                if (!bed.exists() ||
-                    bed.getString("status") != "LOCKED" ||
-                    bed.getString("activeBookingId") != bookingId ||
-                    bed.getString("lockedByStudentId") != studentUid
+                if (tokenPaymentStatus !in listOf(
+                        "NOT_STARTED", "PENDING", "VERIFIED"
+                    )
                 ) {
                     throw IllegalStateException(
-                        "This bed is no longer locked for your booking."
+                        "This booking cannot be cancelled in its current payment state."
                     )
                 }
+
+                val moveInDateAt = booking.getTimestamp("moveInDateAt")
+                    ?: throw IllegalStateException(
+                        "This booking does not have a verified move-in cutoff. Please contact the owner."
+                    )
 
                 val now = Timestamp.now()
 
+                if (moveInDateAt <= now) {
+                    throw IllegalStateException(
+                        "Bookings can only be cancelled before the move-in date."
+                    )
+                }
+
+                val propertyId = booking.getString("propertyId").orEmpty()
+                val roomId = booking.getString("roomId").orEmpty()
+                val bedId = booking.getString("bedId").orEmpty()
+                val ownerId = booking.getString("ownerId").orEmpty()
+
+                if (propertyId.isBlank() ||
+                    roomId.isBlank() ||
+                    bedId.isBlank() ||
+                    ownerId.isBlank()
+                ) {
+                    throw IllegalStateException(
+                        "This booking has incomplete details. Please contact the owner."
+                    )
+                }
+
+                val bedRef = bedReference(propertyId, roomId, bedId)
+                val bed = transaction.get(bedRef)
+
+                if (!bed.exists() ||
+                    bed.getString("activeBookingId") != bookingId ||
+                    bed.getString("ownerUid") != ownerId
+                ) {
+                    throw IllegalStateException(
+                        "This bed is no longer correctly assigned to this booking."
+                    )
+                }
+
+                val bedStatus = bed.getString("status").orEmpty()
+
+                if (bedStatus !in listOf("LOCKED", "OCCUPIED")) {
+                    throw IllegalStateException(
+                        "This bed cannot be released in its current state."
+                    )
+                }
+
+                if (bedStatus == "LOCKED" &&
+                    bed.getString("lockedByStudentId") != studentUid
+                ) {
+                    throw IllegalStateException(
+                        "This bed is not locked for your booking."
+                    )
+                }
+
+                // Preserve token status, payment attempts and payment history.
+                // Any verified token remains non-refundable.
                 transaction.update(
                     bookingRef,
                     mapOf(
@@ -1974,4 +2031,5 @@
                 true
             }.await()
         }
+
     }

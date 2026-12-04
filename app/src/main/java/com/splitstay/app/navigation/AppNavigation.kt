@@ -1,4 +1,3 @@
-
 package com.splitstay.app.navigation
 
 import androidx.compose.foundation.layout.Arrangement
@@ -45,26 +44,22 @@ import com.splitstay.app.owner.presentation.OwnerApplicationStatusScreen
 import com.splitstay.app.property.data.PropertyRepository
 import com.splitstay.app.property.presentation.PropertyViewModel
 import com.splitstay.app.property.presentation.PropertyViewModelFactory
+import com.splitstay.app.rent.data.RentRepository
+import com.splitstay.app.rent.presentation.RentViewModel
+import com.splitstay.app.rent.presentation.RentViewModelFactory
 import com.splitstay.app.room.data.RoomBedRepository
 import com.splitstay.app.room.presentation.RoomBedViewModel
 import com.splitstay.app.room.presentation.RoomBedViewModelFactory
 
 @Composable
-fun AppNavigation(
-    internetAvailable: Boolean
-) {
+fun AppNavigation(internetAvailable: Boolean) {
     val navController = rememberNavController()
     val context = LocalContext.current
 
     val kycViewModel: KycViewModel = viewModel(
-        factory = KycViewModelFactory(
-            LocalKycRepository(context.applicationContext)
-        )
+        factory = KycViewModelFactory(LocalKycRepository(context.applicationContext))
     )
-
-    val authViewModel: AuthViewModel = viewModel(
-        factory = AuthViewModelFactory()
-    )
+    val authViewModel: AuthViewModel = viewModel(factory = AuthViewModelFactory())
 
     val firestore = FirebaseFirestore.getInstance()
     val firebaseAuth = FirebaseAuth.getInstance()
@@ -73,161 +68,112 @@ fun AppNavigation(
         firestore = firestore,
         firebaseAuth = firebaseAuth
     )
-
     val propertyViewModel: PropertyViewModel = viewModel(
         factory = PropertyViewModelFactory(propertyRepository)
     )
 
-    val roomBedRepository = RoomBedRepository(
-        firestore = firestore,
-        auth = firebaseAuth
-    )
-
+    val roomBedRepository = RoomBedRepository(firestore = firestore, auth = firebaseAuth)
     val roomBedViewModel: RoomBedViewModel = viewModel(
         factory = RoomBedViewModelFactory(roomBedRepository)
     )
 
     // One shared booking repository and ViewModel for both roles.
-    val bookingRepository = BookingRepository(
-        firestore = firestore,
-        auth = firebaseAuth
-    )
-
+    val bookingRepository = BookingRepository(firestore = firestore, auth = firebaseAuth)
     val bookingViewModel: BookingViewModel = viewModel(
         factory = BookingViewModelFactory(bookingRepository)
     )
 
-    NavHost(
-        navController = navController,
-        startDestination = Splash
-    ) {
+    // Separate rent ledger; token payment remains in BookingRepository.
+    val rentRepository = RentRepository(firestore = firestore, auth = firebaseAuth)
+    val rentViewModel: RentViewModel = viewModel(
+        factory = RentViewModelFactory(rentRepository)
+    )
+
+    NavHost(navController = navController, startDestination = Splash) {
         composable<Splash> {
             SplitStaySplashScreen(
                 internetAvailable = internetAvailable,
                 onContinue = {
                     navController.navigate(RoleSelection) {
-                        popUpTo<Splash> {
-                            inclusive = true
-                        }
+                        popUpTo<Splash> { inclusive = true }
                     }
                 }
             )
         }
 
-        // SHARED PRIVATE BED-INQUIRY CHAT
-
         composable<BedInquiryChat> { entry ->
             val route = entry.toRoute<BedInquiryChat>()
-
             BedInquiryChatScreen(
                 inquiryId = route.inquiryId,
-                onBack = {
-                    navController.popBackStack()
-                }
+                onBack = { navController.popBackStack() }
             )
         }
 
         composable<AdminDashboard> {
             val application by kycViewModel.application.collectAsState()
-
             AdminReviewDashboardScreen(
                 application = application,
-                onApprove = {
-                    kycViewModel.updateDemoStatus("APPROVED")
-                },
+                onApprove = { kycViewModel.updateDemoStatus("APPROVED") },
                 onReject = { reason ->
-                    kycViewModel.updateDemoStatus(
-                        status = "REJECTED",
-                        reason = reason
-                    )
+                    kycViewModel.updateDemoStatus(status = "REJECTED", reason = reason)
                 }
             )
         }
 
         composable<RoleSelection> {
             RoleSelectionScreen(
-                onStudentClick = {
-                    navController.navigate(StudentAuth)
-                },
-                onOwnerClick = {
-                    navController.navigate(OwnerAuth)
-                }
+                onStudentClick = { navController.navigate(StudentAuth) },
+                onOwnerClick = { navController.navigate(OwnerAuth) }
             )
         }
 
         authNavGraph(
             authViewModel = authViewModel,
             onRegistrationNeedsVerification = {
-                navController.navigate(EmailVerification) {
-                    launchSingleTop = true
-                }
+                navController.navigate(EmailVerification) { launchSingleTop = true }
             },
             onStudentReady = {
                 navController.navigate(StudentHome) {
-                    popUpTo<AuthGraph> {
-                        inclusive = true
-                    }
+                    popUpTo<AuthGraph> { inclusive = true }
                 }
             },
             onOwnerKycRequired = {
                 navController.navigate(OwnerKycRequired) {
-                    popUpTo<AuthGraph> {
-                        inclusive = true
-                    }
+                    popUpTo<AuthGraph> { inclusive = true }
                 }
             },
             onOwnerPendingApproval = {
                 navController.navigate(OwnerPendingApproval) {
-                    popUpTo<AuthGraph> {
-                        inclusive = true
-                    }
+                    popUpTo<AuthGraph> { inclusive = true }
                 }
             },
             onOwnerReady = {
                 navController.navigate(OwnerHome) {
-                    popUpTo<AuthGraph> {
-                        inclusive = true
-                    }
+                    popUpTo<AuthGraph> { inclusive = true }
                 }
             }
         )
 
         composable<EmailVerification> {
             val uiState by authViewModel.uiState.collectAsState()
-
             LaunchedEffect(uiState) {
                 when (uiState) {
-                    AuthUiState.StudentProfileReady -> {
-                        navController.navigate(StudentHome) {
-                            popUpTo<AuthGraph> {
-                                inclusive = true
-                            }
-                        }
+                    AuthUiState.StudentProfileReady -> navController.navigate(StudentHome) {
+                        popUpTo<AuthGraph> { inclusive = true }
                     }
-
-                    AuthUiState.OwnerKycRequired -> {
-                        navController.navigate(OwnerKycRequired) {
-                            popUpTo<AuthGraph> {
-                                inclusive = true
-                            }
-                        }
+                    AuthUiState.OwnerKycRequired -> navController.navigate(OwnerKycRequired) {
+                        popUpTo<AuthGraph> { inclusive = true }
                     }
-
                     else -> Unit
                 }
             }
-
             EmailVerificationScreen(
                 email = authViewModel.currentUserEmail ?: "",
                 isVerified = uiState is AuthUiState.EmailVerified,
                 isLoading = uiState is AuthUiState.Loading,
                 errorMessage = (uiState as? AuthUiState.Error)?.message,
-                onResendEmail = {
-                    authViewModel.resendVerificationEmail()
-                },
-                onCheckVerification = {
-                    authViewModel.checkEmailVerification()
-                },
+                onResendEmail = { authViewModel.resendVerificationEmail() },
+                onCheckVerification = { authViewModel.checkEmailVerification() },
                 onContinue = {
                     if (uiState is AuthUiState.EmailVerified) {
                         authViewModel.completeEmailVerification()
@@ -240,26 +186,18 @@ fun AppNavigation(
             OwnerKycScreen(
                 kycViewModel = kycViewModel,
                 onSubmitKyc = {
-                    kycViewModel.submitForDemoReview(
-                        kycViewModel.application.value
-                    )
-
-                    navController.navigate(OwnerPendingApproval) {
-                        launchSingleTop = true
-                    }
+                    kycViewModel.submitForDemoReview(kycViewModel.application.value)
+                    navController.navigate(OwnerPendingApproval) { launchSingleTop = true }
                 }
             )
         }
 
         composable<OwnerPendingApproval> {
             val application by kycViewModel.application.collectAsState()
-
             OwnerApplicationStatusScreen(
                 application = application,
                 onOpenAdminDemo = {
-                    navController.navigate(AdminDashboard) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(AdminDashboard) { launchSingleTop = true }
                 }
             )
         }
@@ -269,7 +207,8 @@ fun AppNavigation(
             authViewModel = authViewModel,
             propertyViewModel = propertyViewModel,
             roomBedViewModel = roomBedViewModel,
-            bookingViewModel = bookingViewModel
+            bookingViewModel = bookingViewModel,
+            rentViewModel = rentViewModel
         )
 
         ownerNavGraph(
@@ -277,40 +216,23 @@ fun AppNavigation(
             authViewModel = authViewModel,
             propertyViewModel = propertyViewModel,
             roomBedViewModel = roomBedViewModel,
-            bookingViewModel = bookingViewModel
+            bookingViewModel = bookingViewModel,
+            rentViewModel = rentViewModel
         )
     }
 }
 
 @Composable
-private fun OwnerStatusScreen(
-    title: String,
-    message: String
-) {
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
+private fun OwnerStatusScreen(title: String, message: String) {
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(28.dp),
+            modifier = Modifier.fillMaxSize().padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-
+            Text(text = title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(text = message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

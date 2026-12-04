@@ -1,0 +1,553 @@
+
+package com.splitstay.app.rent.presentation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.splitstay.app.rent.data.RentCycle
+import com.splitstay.app.rent.data.RentPaymentAttempt
+import com.splitstay.app.rent.data.RentPaymentStatus
+import java.time.LocalDate
+import java.util.Locale
+
+private fun rupees(value: Double): String =
+    "₹" + String.format(Locale("en", "IN"), "%.2f", value)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StudentRentManagementScreen(
+    viewModel: RentViewModel,
+    onBack: () -> Unit
+) {
+    val state by viewModel.uiState.collectAsState()
+    var expandedKey by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        viewModel.observeStudentCycles()
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("My Rent") },
+                navigationIcon = {
+                    TextButton(onClick = onBack) { Text("Back") }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+        ) {
+            state.error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+            }
+            state.message?.let {
+                Text(it, color = MaterialTheme.colorScheme.primary)
+            }
+
+            Text(
+                "Your booking token is non-refundable and is adjusted against rent. If it exceeds the first month’s prorated rent, the unused amount carries forward to the next month during your stay.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+            )
+
+            if (state.isLoading && state.cycles.isEmpty()) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+            } else if (state.cycles.isEmpty()) {
+                Text(
+                    "No monthly rent bills are available yet. Your owner will generate the rent record after your booking is confirmed.",
+                    modifier = Modifier.padding(vertical = 24.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val outstanding = state.cycles.sumOf { it.balance.coerceAtLeast(0.0) }
+                val overdue = state.cycles
+                    .filter { it.displayStatus() == "OVERDUE" }
+                    .sumOf { it.balance.coerceAtLeast(0.0) }
+                RentSummaryCard(
+                    title = "Outstanding rent",
+                    primary = rupees(outstanding),
+                    secondary = "Overdue: ${rupees(overdue)}"
+                )
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(state.cycles, key = { "${it.bookingId}_${it.id}" }) { cycle ->
+                        val key = "${cycle.bookingId}_${cycle.id}"
+                        StudentRentCycleCard(
+                            cycle = cycle,
+                            expanded = expandedKey == key,
+                            isSubmitting = state.isSubmitting,
+                            attempts = if (expandedKey == key) state.paymentAttempts else emptyList(),
+                            ownerUpiId = state.ownerUpiProfile?.upiId.orEmpty(),
+                            payeeName = state.ownerUpiProfile?.payeeName.orEmpty(),
+                            errorMessage = if (expandedKey == key) state.error else null,
+                            onExpand = {
+                                expandedKey = if (expandedKey == key) "" else key
+                                if (expandedKey == key) {
+                                    viewModel.clearMessages()
+                                    viewModel.observePaymentAttempts(cycle.bookingId, cycle.id)
+                                    viewModel.loadOwnerUpiProfile(cycle.ownerId)
+                                }
+                            },
+                            onSubmit = { amount, utr ->
+                                viewModel.submitPayment(cycle.bookingId, cycle.id, amount, utr)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudentRentCycleCard(
+    cycle: RentCycle,
+    expanded: Boolean,
+    isSubmitting: Boolean,
+    attempts: List<RentPaymentAttempt>,
+    ownerUpiId: String,
+    payeeName: String,
+    errorMessage: String?,
+    onExpand: () -> Unit,
+    onSubmit: (Double, String) -> Unit
+) {
+    var amountText by remember(cycle.id) { mutableStateOf(cycle.balance.toString()) }
+    var utrText by remember(cycle.id) { mutableStateOf("") }
+    LaunchedEffect(cycle.balance) {
+        amountText = cycle.balance.toString()
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(cycle.propertyName.ifBlank { "Your booking" }, fontWeight = FontWeight.Bold)
+            Text("Rent cycle: ${cycle.month}", style = MaterialTheme.typography.titleMedium)
+            Text("Occupied period: ${cycle.periodStart} to ${cycle.periodEnd}")
+            Text("Rent due: ${rupees(cycle.amountDue)}")
+            if (cycle.tokenCreditApplied > 0.009) {
+                Text("Token adjusted against rent: ${rupees(cycle.tokenCreditApplied)}", color = MaterialTheme.colorScheme.primary)
+            }
+            Text("Rent payments verified: ${rupees(cycle.amountPaid)}")
+            Text("Outstanding: ${rupees(cycle.balance)}", fontWeight = FontWeight.SemiBold)
+            if (cycle.creditAmount > 0.009) {
+                Text("Credit / overpayment to settle: ${rupees(cycle.creditAmount)}", color = MaterialTheme.colorScheme.primary)
+            }
+            Text("Due date: ${cycle.dueDate} • Grace through ${cycle.graceEndDate}")
+            Text(
+                "Status: ${cycle.displayStatus()}",
+                color = when (cycle.displayStatus()) {
+                    "PAID" -> MaterialTheme.colorScheme.primary
+                    "OVERDUE" -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.tertiary
+                },
+                fontWeight = FontWeight.Bold
+            )
+
+            when (cycle.displayStatus()) {
+                "VOIDED" -> Text("This rent cycle was voided after the approved move-out date changed.")
+                "CREDIT" -> Text("This cycle has an overpayment credit to settle: ${rupees(cycle.creditAmount)}", color = MaterialTheme.colorScheme.primary)
+                "PAID" -> Text("This rent cycle is fully paid.", color = MaterialTheme.colorScheme.primary)
+            }
+            OutlinedButton(onClick = onExpand, modifier = Modifier.fillMaxWidth()) {
+                Text(if (expanded) "Hide details" else if (cycle.balance > 0.009) "Pay rent / View history" else "View payment history")
+            }
+
+            if (expanded) {
+                Spacer(modifier = Modifier.height(4.dp))
+                if (cycle.balance > 0.009 && attempts.any { it.status == RentPaymentStatus.SUBMITTED }) {
+                    Text(
+                        "A rent payment submission is awaiting owner verification. You can submit another UTR after it is reviewed.",
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                } else if (cycle.balance > 0.009) {
+                    Text("Payment instructions", fontWeight = FontWeight.Bold)
+                    if (ownerUpiId.isBlank()) {
+                        Text("The owner's UPI details are not available. Please contact the owner.")
+                    } else {
+                        Text("Payee: $payeeName")
+                        Text("UPI ID: $ownerUpiId")
+                    }
+                    Text(
+                        "Submit the UTR after making the payment. Your rent balance changes only after the owner verifies the bank/UPI transaction.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it },
+                        label = { Text("Amount paid (₹)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = utrText,
+                        onValueChange = { utrText = it },
+                        label = { Text("UPI / bank UTR (required)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val amount = amountText.toDoubleOrNull()
+                            if (amount != null && amount > 0.0 && utrText.isNotBlank()) {
+                                onSubmit(amount, utrText.trim())
+                                utrText = ""
+                            }
+                        },
+                        enabled = !isSubmitting && amountText.toDoubleOrNull()?.let {
+                            it > 0.0 && it <= cycle.balance + 0.009
+                        } == true && utrText.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (isSubmitting) "Submitting..." else "Submit rent payment")
+                    }
+                    errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+                RentAttemptHistory(attempts)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OwnerRentManagementScreen(
+    viewModel: RentViewModel,
+    onBack: () -> Unit
+) {
+    val state by viewModel.uiState.collectAsState()
+    var expandedKey by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        viewModel.observeOwnerCycles()
+        viewModel.generateMissingCycles()
+    }
+
+    val collected = state.cycles.sumOf { it.amountPaid }
+    val outstanding = state.cycles.sumOf { it.balance.coerceAtLeast(0.0) }
+    val overdue = state.cycles.filter { it.displayStatus() == "OVERDUE" }
+        .sumOf { it.balance.coerceAtLeast(0.0) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Rent Management") },
+                navigationIcon = {
+                    TextButton(onClick = onBack) { Text("Back") }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RentSmallStat("Collected", rupees(collected), Modifier.weight(1f))
+                RentSmallStat("Outstanding", rupees(outstanding), Modifier.weight(1f))
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            RentSummaryCard(
+                title = "Overdue rent",
+                primary = rupees(overdue),
+                secondary = "Grace period ends after the 5th (first partial month: 5 days after move-in)."
+            )
+            Button(
+                onClick = { viewModel.generateMissingCycles() },
+                enabled = !state.isGenerating,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (state.isGenerating) "Generating..." else "Generate missing rent records")
+            }
+            state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+            if (state.isLoading && state.cycles.isEmpty()) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+            } else if (state.cycles.isEmpty()) {
+                Text(
+                    "No rent records yet. Rent records are generated for confirmed bookings when this screen is opened.",
+                    modifier = Modifier.padding(vertical = 20.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(state.cycles, key = { "${it.bookingId}_${it.id}" }) { cycle ->
+                        val key = "${cycle.bookingId}_${cycle.id}"
+                        OwnerRentCycleCard(
+                            cycle = cycle,
+                            expanded = expandedKey == key,
+                            attempts = if (expandedKey == key) state.paymentAttempts else emptyList(),
+                            isSubmitting = state.isSubmitting,
+                            onExpand = {
+                                expandedKey = if (expandedKey == key) "" else key
+                                if (expandedKey == key) {
+                                    viewModel.clearMessages()
+                                    viewModel.observePaymentAttempts(cycle.bookingId, cycle.id)
+                                }
+                            },
+                            onVerify = { attemptId ->
+                                viewModel.verifyPayment(cycle.bookingId, cycle.id, attemptId)
+                            },
+                            onReject = { attemptId, reason ->
+                                viewModel.rejectPayment(cycle.bookingId, cycle.id, attemptId, reason)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnerRentCycleCard(
+    cycle: RentCycle,
+    expanded: Boolean,
+    attempts: List<RentPaymentAttempt>,
+    isSubmitting: Boolean,
+    onExpand: () -> Unit,
+    onVerify: (String) -> Unit,
+    onReject: (String, String) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(cycle.studentName.ifBlank { "Student" }, fontWeight = FontWeight.Bold)
+            Text("${cycle.propertyName} • ${cycle.month}", style = MaterialTheme.typography.titleMedium)
+            Text("Booking: ${cycle.bookingId}", style = MaterialTheme.typography.bodySmall)
+            Text("Occupied: ${cycle.periodStart} to ${cycle.periodEnd}")
+            Text("Rent due: ${rupees(cycle.amountDue)}")
+            if (cycle.tokenCreditApplied > 0.009) {
+                Text("Token adjusted: ${rupees(cycle.tokenCreditApplied)}", color = MaterialTheme.colorScheme.primary)
+            }
+            Text("Rent payments verified: ${rupees(cycle.amountPaid)}")
+            Text("Balance: ${rupees(cycle.balance)}", fontWeight = FontWeight.SemiBold)
+            if (cycle.creditAmount > 0.009) {
+                Text("Credit / overpayment: ${rupees(cycle.creditAmount)}", color = MaterialTheme.colorScheme.primary)
+            }
+            Text("Due ${cycle.dueDate} • Grace through ${cycle.graceEndDate}")
+            Text("Status: ${cycle.displayStatus()}", fontWeight = FontWeight.Bold)
+            OutlinedButton(onClick = onExpand, modifier = Modifier.fillMaxWidth()) {
+                Text(if (expanded) "Hide submissions" else "Review payment submissions")
+            }
+            if (expanded) {
+                if (attempts.isEmpty()) {
+                    Text("No rent payment submissions for this cycle.")
+                }
+                attempts.forEach { attempt ->
+                    OwnerRentAttemptItem(
+                        attempt = attempt,
+                        isSubmitting = isSubmitting,
+                        onVerify = { onVerify(attempt.id) },
+                        onReject = { reason -> onReject(attempt.id, reason) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnerRentAttemptItem(
+    attempt: RentPaymentAttempt,
+    isSubmitting: Boolean,
+    onVerify: () -> Unit,
+    onReject: (String) -> Unit
+) {
+    var showRejectDialog by remember(attempt.id) { mutableStateOf(false) }
+    var showVerifyDialog by remember(attempt.id) { mutableStateOf(false) }
+    var reason by remember(attempt.id) { mutableStateOf("UTR could not be verified against the transaction record.") }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text("Payment: ${rupees(attempt.amount)}", fontWeight = FontWeight.SemiBold)
+            Text("UTR: ${attempt.utr}")
+            Text("Status: ${attempt.status}")
+            if (!attempt.rejectionReason.isNullOrBlank()) {
+                Text("Reason: ${attempt.rejectionReason}", color = MaterialTheme.colorScheme.error)
+            }
+            if (attempt.status == RentPaymentStatus.SUBMITTED) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { showVerifyDialog = true },
+                        enabled = !isSubmitting,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Verify") }
+                    OutlinedButton(
+                        onClick = { showRejectDialog = true },
+                        enabled = !isSubmitting,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Reject") }
+                }
+            }
+        }
+    }
+
+    if (showVerifyDialog) {
+        AlertDialog(
+            onDismissRequest = { showVerifyDialog = false },
+            title = { Text("Verify rent payment") },
+            text = {
+                Text("Confirm only after checking the actual bank/UPI transaction history and matching the UTR and amount.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onVerify()
+                        showVerifyDialog = false
+                    }
+                ) { Text("Confirm verification") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVerifyDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showRejectDialog) {
+        AlertDialog(
+            onDismissRequest = { showRejectDialog = false },
+            title = { Text("Reject rent payment") },
+            text = {
+                OutlinedTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = { Text("Reason") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (reason.isNotBlank()) {
+                            onReject(reason.trim())
+                            showRejectDialog = false
+                        }
+                    }
+                ) { Text("Reject payment") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRejectDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun RentAttemptHistory(attempts: List<RentPaymentAttempt>) {
+    if (attempts.isEmpty()) return
+    Text("Payment submission history", fontWeight = FontWeight.Bold)
+    attempts.forEach { attempt ->
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+            Text("${rupees(attempt.amount)} • ${attempt.status}")
+            Text("UTR: ${attempt.utr}", style = MaterialTheme.typography.bodySmall)
+            if (!attempt.rejectionReason.isNullOrBlank()) {
+                Text(attempt.rejectionReason, color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RentSummaryCard(
+    title: String,
+    primary: String,
+    secondary: String
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(title, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(primary, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(secondary, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun RentSmallStat(
+    title: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Card(modifier = modifier, shape = RoundedCornerShape(14.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(value, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}

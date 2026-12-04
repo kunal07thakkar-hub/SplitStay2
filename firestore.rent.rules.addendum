@@ -1,0 +1,354 @@
+// -------------------------------------------------------
+// PHASE 3: RECURRING CALENDAR-MONTH RENT LEDGER
+// Add inside: match /bookings/{bookingId}
+// -------------------------------------------------------
+
+match /rentCycles/{cycleId} {
+
+  function rentBooking() {
+    return get(bookingPath(bookingId)).data;
+  }
+
+  function rentAttemptPath(attemptId) {
+    return /databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)/paymentAttempts/$(attemptId);
+  }
+
+  allow read: if (
+      activeStudent()
+      && resource.data.studentId == request.auth.uid
+    ) || (
+      approvedOwner()
+      && resource.data.ownerId == request.auth.uid
+    );
+
+  // -------------------------------------------------------
+  // OWNER: CREATE MONTHLY RENT CYCLE
+  // -------------------------------------------------------
+
+  allow create: if approvedOwner()
+    && exists(bookingPath(bookingId))
+    && rentBooking().ownerId == request.auth.uid
+    && rentBooking().status in ["APPROVED", "COMPLETED"]
+    && rentBooking().tokenPaymentStatus == "VERIFIED"
+    && request.resource.data.keys().hasAll([
+      "bookingId", "studentId", "studentName", "ownerId",
+      "propertyId", "propertyName", "month", "periodStart",
+      "periodEnd", "dueDate", "graceEndDate", "monthlyRent",
+      "amountDue", "tokenCreditApplied", "amountPaid", "balance",
+      "creditAmount", "status", "adjustmentReason",
+      "lastPaymentAttemptId", "createdAt", "updatedAt"
+    ])
+    && request.resource.data.keys().hasOnly([
+      "bookingId", "studentId", "studentName", "ownerId",
+      "propertyId", "propertyName", "month", "periodStart",
+      "periodEnd", "dueDate", "graceEndDate", "monthlyRent",
+      "amountDue", "tokenCreditApplied", "amountPaid", "balance",
+      "creditAmount", "status", "adjustmentReason",
+      "lastPaymentAttemptId", "createdAt", "updatedAt"
+    ])
+    && request.resource.data.bookingId == bookingId
+    && request.resource.data.studentId == rentBooking().studentId
+    && request.resource.data.ownerId == request.auth.uid
+    && request.resource.data.propertyId == rentBooking().propertyId
+    && request.resource.data.propertyName == rentBooking().propertyName
+    && request.resource.data.month is string
+    && request.resource.data.month.matches('^[0-9]{4}-[0-9]{2}$')
+    && cycleId == request.resource.data.month
+    && validDateString(request.resource.data.periodStart)
+    && validDateString(request.resource.data.periodEnd)
+    && validDateString(request.resource.data.dueDate)
+    && validDateString(request.resource.data.graceEndDate)
+    && request.resource.data.periodStart <= request.resource.data.periodEnd
+    && request.resource.data.dueDate >= request.resource.data.periodStart
+    && request.resource.data.dueDate <= request.resource.data.periodEnd
+    && request.resource.data.monthlyRent == rentBooking().monthlyRent
+    && request.resource.data.monthlyRent > 0
+    && request.resource.data.amountDue is number
+    && request.resource.data.amountDue > 0
+    && request.resource.data.amountDue <= request.resource.data.monthlyRent
+    && request.resource.data.tokenCreditApplied is number
+    && request.resource.data.tokenCreditApplied >= 0
+    && request.resource.data.tokenCreditApplied <= request.resource.data.amountDue
+    && request.resource.data.tokenCreditApplied <= rentBooking().tokenAmount
+    && request.resource.data.amountPaid == 0
+    && request.resource.data.balance >= 0
+    && request.resource.data.balance <= request.resource.data.amountDue
+    && request.resource.data.balance >= (
+      request.resource.data.amountDue
+      - request.resource.data.tokenCreditApplied - 0.01
+    )
+    && request.resource.data.balance <= (
+      request.resource.data.amountDue
+      - request.resource.data.tokenCreditApplied + 0.01
+    )
+    && request.resource.data.creditAmount == 0
+    && (
+      (
+        request.resource.data.balance <= 0.009
+        && request.resource.data.status == "PAID"
+      )
+      || (
+        request.resource.data.balance > 0.009
+        && request.resource.data.status == "DUE"
+      )
+    )
+    && request.resource.data.adjustmentReason == ""
+    && request.resource.data.lastPaymentAttemptId == ""
+    && request.resource.data.createdAt is timestamp
+    && request.resource.data.updatedAt is timestamp;
+
+  // -------------------------------------------------------
+  // OWNER: VERIFY RENT PAYMENT AND UPDATE LEDGER
+  // -------------------------------------------------------
+
+  function validRentPaymentCycleUpdate() {
+    let attemptId = request.resource.data.lastPaymentAttemptId;
+    let attemptRef = rentAttemptPath(attemptId);
+
+    return approvedOwner()
+      && exists(bookingPath(bookingId))
+      && rentBooking().ownerId == request.auth.uid
+      && rentBooking().status in ["APPROVED", "COMPLETED"]
+      && rentBooking().tokenPaymentStatus == "VERIFIED"
+      && resource.data.ownerId == request.auth.uid
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        "amountPaid", "balance", "status",
+        "lastPaymentAttemptId", "updatedAt"
+      ])
+      && attemptId is string
+      && attemptId.size() > 0
+      && existsAfter(attemptRef)
+      && getAfter(attemptRef).data.status == "VERIFIED"
+      && getAfter(attemptRef).data.bookingId == bookingId
+      && getAfter(attemptRef).data.cycleId == cycleId
+      && getAfter(attemptRef).data.studentId == resource.data.studentId
+      && getAfter(attemptRef).data.ownerId == request.auth.uid
+      && getAfter(attemptRef).data.amount
+        >= (request.resource.data.amountPaid - resource.data.amountPaid - 0.01)
+      && getAfter(attemptRef).data.amount
+        <= (request.resource.data.amountPaid - resource.data.amountPaid + 0.01)
+      && request.resource.data.amountPaid > resource.data.amountPaid
+      && request.resource.data.amountPaid <= request.resource.data.amountDue
+      && request.resource.data.balance >= 0
+      && request.resource.data.balance < resource.data.balance
+      && request.resource.data.balance >= (
+        request.resource.data.amountDue
+        - request.resource.data.tokenCreditApplied
+        - request.resource.data.amountPaid - 0.01
+      )
+      && request.resource.data.balance <= (
+        request.resource.data.amountDue
+        - request.resource.data.tokenCreditApplied
+        - request.resource.data.amountPaid + 0.01
+      )
+      && request.resource.data.status in ["PARTIALLY_PAID", "PAID"]
+      && (
+        (
+          request.resource.data.balance <= 0.009
+          && request.resource.data.status == "PAID"
+        )
+        || (
+          request.resource.data.balance > 0.009
+          && request.resource.data.status == "PARTIALLY_PAID"
+        )
+      )
+      && request.resource.data.updatedAt is timestamp;
+  }
+
+  // -------------------------------------------------------
+  // OWNER: ADJUST RENT AFTER MOVE-OUT / EXTENSION
+  // -------------------------------------------------------
+
+  function validRentCycleAdjustment() {
+    let after = request.resource.data;
+    let paid = resource.data.amountPaid;
+    let tokenApplied = after.tokenCreditApplied;
+    let netDue = after.amountDue - tokenApplied;
+
+    return approvedOwner()
+      && exists(bookingPath(bookingId))
+      && rentBooking().ownerId == request.auth.uid
+      && rentBooking().status in ["APPROVED", "COMPLETED"]
+      && rentBooking().tokenPaymentStatus == "VERIFIED"
+      && resource.data.ownerId == request.auth.uid
+      && after.diff(resource.data).affectedKeys().hasOnly([
+        "periodStart", "periodEnd", "dueDate", "graceEndDate",
+        "amountDue", "tokenCreditApplied", "balance", "creditAmount",
+        "status", "adjustmentReason", "updatedAt"
+      ])
+      && after.adjustmentReason == "MOVE_OUT_OR_EXTENSION_RECALCULATION"
+      && validDateString(after.periodStart)
+      && validDateString(after.periodEnd)
+      && validDateString(after.dueDate)
+      && validDateString(after.graceEndDate)
+      && after.periodStart <= after.periodEnd
+      && after.dueDate >= after.periodStart
+      && after.dueDate <= after.periodEnd
+      && after.amountPaid == paid
+      && after.amountDue is number
+      && after.amountDue >= 0
+      && after.amountDue <= resource.data.monthlyRent
+      && tokenApplied is number
+      && tokenApplied >= 0
+      && tokenApplied <= after.amountDue
+      && tokenApplied <= rentBooking().tokenAmount
+      && (
+        (
+          netDue > paid
+          && after.balance >= (netDue - paid - 0.01)
+          && after.balance <= (netDue - paid + 0.01)
+          && after.creditAmount == 0
+          && after.status in ["DUE", "PARTIALLY_PAID"]
+        )
+        || (
+          netDue == paid
+          && after.balance == 0
+          && after.creditAmount == 0
+          && after.status == "PAID"
+        )
+        || (
+          netDue < paid
+          && after.balance == 0
+          && after.creditAmount >= (paid - netDue - 0.01)
+          && after.creditAmount <= (paid - netDue + 0.01)
+          && after.status == "CREDIT"
+        )
+        || (
+          after.amountDue == 0
+          && tokenApplied == 0
+          && paid == 0
+          && after.balance == 0
+          && after.creditAmount == 0
+          && after.status == "VOIDED"
+        )
+        || (
+          after.amountDue == 0
+          && tokenApplied == 0
+          && paid > 0
+          && after.balance == 0
+          && after.creditAmount == paid
+          && after.status == "CREDIT"
+        )
+      )
+      && after.updatedAt is timestamp;
+  }
+
+  // -------------------------------------------------------
+  // OWNER: VOID RENT AFTER PRE-MOVE-IN CANCELLATION
+  // -------------------------------------------------------
+
+  function validCancelledBookingRentAdjustment() {
+    let after = request.resource.data;
+    let paid = resource.data.amountPaid;
+
+    return approvedOwner()
+      && exists(bookingPath(bookingId))
+      && rentBooking().ownerId == request.auth.uid
+      && rentBooking().status == "CANCELLED"
+      && rentBooking().moveInDateAt is timestamp
+      && rentBooking().moveInDateAt > request.time
+      && resource.data.ownerId == request.auth.uid
+      && after.diff(resource.data).affectedKeys().hasOnly([
+        "amountDue", "tokenCreditApplied", "balance",
+        "creditAmount", "status", "adjustmentReason", "updatedAt"
+      ])
+      && after.amountDue == 0
+      && after.tokenCreditApplied == 0
+      && after.amountPaid == paid
+      && after.balance == 0
+      && after.creditAmount == paid
+      && after.status == (paid > 0.009 ? "CREDIT" : "VOIDED")
+      && after.adjustmentReason == "BOOKING_CANCELLED_BEFORE_MOVE_IN"
+      && after.updatedAt is timestamp;
+  }
+
+  allow update: if validRentPaymentCycleUpdate()
+    || validRentCycleAdjustment()
+    || validCancelledBookingRentAdjustment();
+
+  allow delete: if false;
+
+  // -------------------------------------------------------
+  // STUDENT: SUBMIT RENT PAYMENT
+  // OWNER: VERIFY / REJECT RENT PAYMENT
+  // -------------------------------------------------------
+
+  match /paymentAttempts/{attemptId} {
+
+    allow read: if exists(bookingPath(bookingId))
+      && (
+        (
+          activeStudent()
+          && get(bookingPath(bookingId)).data.studentId == request.auth.uid
+        )
+        || (
+          approvedOwner()
+          && get(bookingPath(bookingId)).data.ownerId == request.auth.uid
+        )
+      );
+
+    allow create: if activeStudent()
+      && exists(bookingPath(bookingId))
+      && exists(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId))
+      && get(bookingPath(bookingId)).data.studentId == request.auth.uid
+      && get(bookingPath(bookingId)).data.status in ["APPROVED", "COMPLETED"]
+      && get(bookingPath(bookingId)).data.tokenPaymentStatus == "VERIFIED"
+      && get(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.studentId == request.auth.uid
+      && get(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.ownerId
+        == get(bookingPath(bookingId)).data.ownerId
+      && request.resource.data.keys().hasAll([
+        "attemptId", "bookingId", "cycleId", "studentId",
+        "ownerId", "amount", "utr", "status", "submittedAt",
+        "verifiedAt", "verifiedBy", "rejectionReason"
+      ])
+      && request.resource.data.keys().hasOnly([
+        "attemptId", "bookingId", "cycleId", "studentId",
+        "ownerId", "amount", "utr", "status", "submittedAt",
+        "verifiedAt", "verifiedBy", "rejectionReason"
+      ])
+      && request.resource.data.attemptId == attemptId
+      && request.resource.data.bookingId == bookingId
+      && request.resource.data.cycleId == cycleId
+      && request.resource.data.studentId == request.auth.uid
+      && request.resource.data.ownerId == get(bookingPath(bookingId)).data.ownerId
+      && request.resource.data.amount is number
+      && request.resource.data.amount > 0
+      && request.resource.data.amount <= get(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.balance
+      && request.resource.data.utr is string
+      && request.resource.data.utr.matches('^[A-Za-z0-9]{6,30}$')
+      && request.resource.data.status == "SUBMITTED"
+      && request.resource.data.submittedAt is timestamp
+      && request.resource.data.verifiedAt == null
+      && request.resource.data.verifiedBy == null
+      && request.resource.data.rejectionReason == null;
+
+    allow update: if approvedOwner()
+      && resource.data.ownerId == request.auth.uid
+      && resource.data.status == "SUBMITTED"
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        "status", "verifiedAt", "verifiedBy", "rejectionReason"
+      ])
+      && request.resource.data.status in ["VERIFIED", "REJECTED"]
+      && request.resource.data.verifiedAt is timestamp
+      && request.resource.data.verifiedBy == request.auth.uid
+      && (
+        (
+          request.resource.data.status == "VERIFIED"
+          && request.resource.data.rejectionReason == null
+          && exists(bookingPath(bookingId))
+          && get(bookingPath(bookingId)).data.status in ["APPROVED", "COMPLETED"]
+          && get(bookingPath(bookingId)).data.tokenPaymentStatus == "VERIFIED"
+          && existsAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId))
+          && getAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.lastPaymentAttemptId == attemptId
+        )
+        || (
+          request.resource.data.status == "REJECTED"
+          && request.resource.data.rejectionReason is string
+          && request.resource.data.rejectionReason.size() > 0
+          && request.resource.data.rejectionReason.size() <= 300
+        )
+      );
+
+    allow delete: if false;
+  }
+}

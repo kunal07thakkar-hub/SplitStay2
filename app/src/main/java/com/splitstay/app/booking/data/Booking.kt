@@ -1,4 +1,3 @@
-
 package com.splitstay.app.booking.data
 
 import com.google.firebase.Timestamp
@@ -61,6 +60,10 @@ data class Booking(
 
     val status: String = BookingStatus.PENDING.name,
     val moveInDate: String = "",
+
+    // Canonical move-in cutoff timestamp.
+    // Nullable for compatibility with older booking documents.
+    val moveInDateAt: Timestamp? = null,
 
     // Owner booking decision
     val ownerDecisionStatus: String = OwnerDecisionStatus.PENDING.name,
