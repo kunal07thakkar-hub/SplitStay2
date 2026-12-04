@@ -39,8 +39,11 @@ import com.splitstay.app.booking.data.BedInquiry
 import com.splitstay.app.booking.data.BedInquiryStatus
 import com.splitstay.app.booking.data.Booking
 import com.splitstay.app.booking.data.BookingStatus
-import com.splitstay.app.booking.data.MoveOutRequestStatus
 import com.splitstay.app.booking.data.ExtensionRequestStatus
+import com.splitstay.app.booking.data.MoveOutRequestStatus
+import com.splitstay.app.booking.data.PaymentAttempt
+import com.splitstay.app.booking.data.TokenPaymentAttemptStatus
+import com.splitstay.app.booking.data.TokenPaymentStatus
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,13 +55,27 @@ fun OwnerBookingRequestsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
 
+    // Only one payment-attempt listener is active in the ViewModel.
+    // Keep only one payment card expanded at a time.
+    var expandedPaymentBookingId by remember {
+        mutableStateOf<String?>(null)
+    }
+
     LaunchedEffect(Unit) {
         viewModel.observeOwnerBookings()
         viewModel.observeOwnerBedInquiries()
+        viewModel.observeOwnerUpiProfile()
     }
 
-    val pendingMoveInBookings = state.bookings.filter {
-        it.status == BookingStatus.PENDING.name
+    val newBookingRequests = state.bookings.filter {
+        it.status == BookingStatus.PENDING.name &&
+                it.ownerDecisionStatus == "PENDING"
+    }
+
+    val awaitingPaymentBookings = state.bookings.filter {
+        it.status == BookingStatus.PENDING.name &&
+                it.ownerDecisionStatus == "APPROVED" &&
+                it.tokenPaymentStatus == TokenPaymentStatus.PENDING.name
     }
 
     val pendingMoveOutBookings = state.bookings.filter {
@@ -73,7 +90,8 @@ fun OwnerBookingRequestsScreen(
     }
 
     val otherBookings = state.bookings.filter { booking ->
-        booking.status != BookingStatus.PENDING.name &&
+        booking !in newBookingRequests &&
+                booking !in awaitingPaymentBookings &&
                 !(booking.status == BookingStatus.APPROVED.name &&
                         booking.moveOutRequestStatus == MoveOutRequestStatus.PENDING.name) &&
                 !(booking.status == BookingStatus.APPROVED.name &&
@@ -81,7 +99,9 @@ fun OwnerBookingRequestsScreen(
                         booking.extensionRequestStatus == ExtensionRequestStatus.PENDING.name)
     }
 
-    val isRefreshing = state.isLoading || state.isLoadingOwnerInquiries
+    val isRefreshing = state.isLoading ||
+            state.isLoadingOwnerInquiries ||
+            state.isLoadingOwnerUpiProfile
 
     Scaffold(
         topBar = {
@@ -103,6 +123,7 @@ fun OwnerBookingRequestsScreen(
             onRefresh = {
                 viewModel.observeOwnerBookings()
                 viewModel.observeOwnerBedInquiries()
+                viewModel.observeOwnerUpiProfile()
             },
             modifier = Modifier
                 .fillMaxSize()
@@ -118,16 +139,9 @@ fun OwnerBookingRequestsScreen(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = "Manage all student bookings and requests from one place.",
+                        text = "Manage student bookings, token payments and requests from one place.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Text(
-                        text = "Booking records are displayed independently of property, room, or bed grouping information.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
                     )
 
                     state.message?.let {
@@ -155,9 +169,27 @@ fun OwnerBookingRequestsScreen(
                     }
                 }
 
-                if (state.isLoading && state.bookings.isEmpty() &&
-                    state.isLoadingOwnerInquiries && state.ownerBedInquiries.isEmpty()
-                ) {
+                // OWNER UPI PROFILE
+
+                item {
+                    OwnerUpiProfileCard(
+                        upiId = state.ownerUpiProfile?.upiId.orEmpty(),
+                        payeeName = state.ownerUpiProfile?.payeeName.orEmpty(),
+                        qrImageUrl = state.ownerUpiProfile?.qrImageUrl.orEmpty(),
+                        isLoading = state.isLoadingOwnerUpiProfile,
+                        isSubmitting = state.isSubmitting,
+                        error = state.ownerUpiProfileError,
+                        onSave = { upiId, payeeName, qrUrl ->
+                            viewModel.saveOwnerUpiProfile(
+                                upiId = upiId,
+                                payeeName = payeeName,
+                                qrImageUrl = qrUrl.ifBlank { null }
+                            )
+                        }
+                    )
+                }
+
+                if (state.isLoading && state.bookings.isEmpty()) {
                     item {
                         CircularProgressIndicator(
                             modifier = Modifier.padding(24.dp)
@@ -165,22 +197,22 @@ fun OwnerBookingRequestsScreen(
                     }
                 }
 
-                // MOVE-IN BOOKING REQUESTS
+                // NEW MOVE-IN REQUESTS
 
                 item {
                     SectionHeading(
                         title = "New Move-in Booking Requests",
-                        count = pendingMoveInBookings.size
+                        count = newBookingRequests.size
                     )
                 }
 
-                if (pendingMoveInBookings.isEmpty()) {
+                if (newBookingRequests.isEmpty()) {
                     item {
-                        EmptySectionText("No pending move-in booking requests.")
+                        EmptySectionText("No new booking requests.")
                     }
                 } else {
                     items(
-                        items = pendingMoveInBookings,
+                        items = newBookingRequests,
                         key = { "move-in-${it.id}" }
                     ) { booking ->
                         OwnerBookingCard(
@@ -188,14 +220,80 @@ fun OwnerBookingRequestsScreen(
                             isSubmitting = state.isSubmitting,
                             onApprove = { viewModel.approveBooking(booking.id) },
                             onReject = { viewModel.rejectBooking(booking.id) },
-                            onApproveMoveOut = { viewModel.approveMoveOutRequest(booking.id) },
-                            onRejectMoveOut = { viewModel.rejectMoveOutRequest(booking.id) },
-                            onApproveExtension = { viewModel.approveExtensionRequest(booking.id) },
-                            onRejectExtension = { viewModel.rejectExtensionRequest(booking.id) },
+                            onApproveMoveOut = {
+                                viewModel.approveMoveOutRequest(booking.id)
+                            },
+                            onRejectMoveOut = {
+                                viewModel.rejectMoveOutRequest(booking.id)
+                            },
+                            onApproveExtension = {
+                                viewModel.approveExtensionRequest(booking.id)
+                            },
+                            onRejectExtension = {
+                                viewModel.rejectExtensionRequest(booking.id)
+                            },
                             onConfirmVacated = {
                                 viewModel.confirmStudentVacated(
                                     bookingId = booking.id,
                                     actualVacatedDate = LocalDate.now().toString()
+                                )
+                            }
+                        )
+                    }
+                }
+
+                // TOKEN PAYMENT VERIFICATION
+
+                item {
+                    SectionHeading(
+                        title = "Token Payment Verification",
+                        count = awaitingPaymentBookings.size
+                    )
+
+                    Text(
+                        text = "Review the student's UTR and verify the actual transaction in your bank or UPI account before confirming payment.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (awaitingPaymentBookings.isEmpty()) {
+                    item {
+                        EmptySectionText(
+                            "No bookings are currently awaiting token payment."
+                        )
+                    }
+                } else {
+                    items(
+                        items = awaitingPaymentBookings,
+                        key = { "payment-${it.id}" }
+                    ) { booking ->
+                        OwnerPaymentVerificationCard(
+                            booking = booking,
+                            paymentAttempts = state.paymentAttempts,
+                            isLoadingAttempts = state.isLoadingPaymentAttempts,
+                            attemptsError = state.paymentAttemptsError,
+                            isSubmitting = state.isSubmitting,
+                            expanded = expandedPaymentBookingId == booking.id,
+                            onToggle = {
+                                if (expandedPaymentBookingId == booking.id) {
+                                    expandedPaymentBookingId = null
+                                } else {
+                                    expandedPaymentBookingId = booking.id
+                                    viewModel.observePaymentAttempts(booking.id)
+                                }
+                            },
+                            onVerify = { attemptId ->
+                                viewModel.verifyTokenPayment(
+                                    bookingId = booking.id,
+                                    attemptId = attemptId
+                                )
+                            },
+                            onReject = { attemptId, reason ->
+                                viewModel.rejectTokenPayment(
+                                    bookingId = booking.id,
+                                    attemptId = attemptId,
+                                    rejectionReason = reason
                                 )
                             }
                         )
@@ -225,10 +323,18 @@ fun OwnerBookingRequestsScreen(
                             isSubmitting = state.isSubmitting,
                             onApprove = { viewModel.approveBooking(booking.id) },
                             onReject = { viewModel.rejectBooking(booking.id) },
-                            onApproveMoveOut = { viewModel.approveMoveOutRequest(booking.id) },
-                            onRejectMoveOut = { viewModel.rejectMoveOutRequest(booking.id) },
-                            onApproveExtension = { viewModel.approveExtensionRequest(booking.id) },
-                            onRejectExtension = { viewModel.rejectExtensionRequest(booking.id) },
+                            onApproveMoveOut = {
+                                viewModel.approveMoveOutRequest(booking.id)
+                            },
+                            onRejectMoveOut = {
+                                viewModel.rejectMoveOutRequest(booking.id)
+                            },
+                            onApproveExtension = {
+                                viewModel.approveExtensionRequest(booking.id)
+                            },
+                            onRejectExtension = {
+                                viewModel.rejectExtensionRequest(booking.id)
+                            },
                             onConfirmVacated = {
                                 viewModel.confirmStudentVacated(
                                     bookingId = booking.id,
@@ -262,10 +368,18 @@ fun OwnerBookingRequestsScreen(
                             isSubmitting = state.isSubmitting,
                             onApprove = { viewModel.approveBooking(booking.id) },
                             onReject = { viewModel.rejectBooking(booking.id) },
-                            onApproveMoveOut = { viewModel.approveMoveOutRequest(booking.id) },
-                            onRejectMoveOut = { viewModel.rejectMoveOutRequest(booking.id) },
-                            onApproveExtension = { viewModel.approveExtensionRequest(booking.id) },
-                            onRejectExtension = { viewModel.rejectExtensionRequest(booking.id) },
+                            onApproveMoveOut = {
+                                viewModel.approveMoveOutRequest(booking.id)
+                            },
+                            onRejectMoveOut = {
+                                viewModel.rejectMoveOutRequest(booking.id)
+                            },
+                            onApproveExtension = {
+                                viewModel.approveExtensionRequest(booking.id)
+                            },
+                            onRejectExtension = {
+                                viewModel.rejectExtensionRequest(booking.id)
+                            },
                             onConfirmVacated = {
                                 viewModel.confirmStudentVacated(
                                     bookingId = booking.id,
@@ -299,10 +413,18 @@ fun OwnerBookingRequestsScreen(
                             isSubmitting = state.isSubmitting,
                             onApprove = { viewModel.approveBooking(booking.id) },
                             onReject = { viewModel.rejectBooking(booking.id) },
-                            onApproveMoveOut = { viewModel.approveMoveOutRequest(booking.id) },
-                            onRejectMoveOut = { viewModel.rejectMoveOutRequest(booking.id) },
-                            onApproveExtension = { viewModel.approveExtensionRequest(booking.id) },
-                            onRejectExtension = { viewModel.rejectExtensionRequest(booking.id) },
+                            onApproveMoveOut = {
+                                viewModel.approveMoveOutRequest(booking.id)
+                            },
+                            onRejectMoveOut = {
+                                viewModel.rejectMoveOutRequest(booking.id)
+                            },
+                            onApproveExtension = {
+                                viewModel.approveExtensionRequest(booking.id)
+                            },
+                            onRejectExtension = {
+                                viewModel.rejectExtensionRequest(booking.id)
+                            },
                             onConfirmVacated = {
                                 viewModel.confirmStudentVacated(
                                     bookingId = booking.id,
@@ -363,6 +485,327 @@ fun OwnerBookingRequestsScreen(
 
                 item {
                     Spacer(modifier = Modifier.height(24.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnerUpiProfileCard(
+    upiId: String,
+    payeeName: String,
+    qrImageUrl: String,
+    isLoading: Boolean,
+    isSubmitting: Boolean,
+    error: String?,
+    onSave: (String, String, String) -> Unit
+) {
+    var editedUpiId by remember(upiId) { mutableStateOf(upiId) }
+    var editedPayeeName by remember(payeeName) { mutableStateOf(payeeName) }
+    var editedQrUrl by remember(qrImageUrl) { mutableStateOf(qrImageUrl) }
+
+    var expanded by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Your UPI Payment Details",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                text = "Students will use these details to pay the token amount. This profile is payment information, not independent verification of bank-account ownership.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (upiId.isNotBlank()) {
+                Text("Saved UPI ID: $upiId")
+                Text("Payee name: ${payeeName.ifBlank { "Not provided" }}")
+            } else {
+                Text(
+                    text = "No UPI payment details have been saved yet.",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            if (qrImageUrl.isNotBlank()) {
+                Text(
+                    text = "QR image URL: $qrImageUrl",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            if (isLoading) {
+                CircularProgressIndicator()
+            }
+
+            error?.let {
+                Text(
+                    text = it,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            OutlinedButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (expanded) "Hide UPI Editor"
+                    else if (upiId.isBlank()) "Add UPI Details"
+                    else "Edit UPI Details"
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = editedUpiId,
+                        onValueChange = { editedUpiId = it },
+                        label = { Text("UPI ID") },
+                        placeholder = { Text("example@upi") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = editedPayeeName,
+                        onValueChange = { editedPayeeName = it },
+                        label = { Text("Payee name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = editedQrUrl,
+                        onValueChange = { editedQrUrl = it },
+                        label = { Text("QR image URL (optional)") },
+                        placeholder = { Text("https://...") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Button(
+                        onClick = {
+                            onSave(
+                                editedUpiId.trim(),
+                                editedPayeeName.trim(),
+                                editedQrUrl.trim()
+                            )
+                        },
+                        enabled = !isSubmitting &&
+                                editedUpiId.isNotBlank() &&
+                                editedPayeeName.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Save UPI Details")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnerPaymentVerificationCard(
+    booking: Booking,
+    paymentAttempts: List<PaymentAttempt>,
+    isLoadingAttempts: Boolean,
+    attemptsError: String?,
+    isSubmitting: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onVerify: (String) -> Unit,
+    onReject: (String, String) -> Unit
+) {
+    val bookingAttempts = paymentAttempts.filter {
+        it.bookingId == booking.id
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = booking.studentName.ifBlank { "Student" },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text("Property: ${booking.propertyName}")
+            Text("Room: ${booking.roomNumber}")
+            Text("Bed: ${booking.bedNumber}")
+            Text("Token amount: ₹${booking.tokenAmount.toInt()}")
+            Text("Payment status: ${booking.tokenPaymentStatus}")
+            Text(
+                "Payment deadline: " +
+                        (booking.tokenPaymentDeadline?.toDate()?.toString()
+                            ?: "Not available")
+            )
+
+            OutlinedButton(
+                onClick = onToggle,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (expanded) "Hide Payment Submissions"
+                    else "View Payment Submissions"
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (isLoadingAttempts) {
+                        CircularProgressIndicator()
+                    }
+
+                    attemptsError?.let {
+                        Text(
+                            text = it,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    if (!isLoadingAttempts && bookingAttempts.isEmpty()) {
+                        Text(
+                            text = "No payment submission found for this booking.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    bookingAttempts.forEach { attempt ->
+                        PaymentAttemptCard(
+                            attempt = attempt,
+                            isSubmitting = isSubmitting,
+                            onVerify = { onVerify(attempt.attemptId) },
+                            onReject = { reason ->
+                                onReject(attempt.attemptId, reason)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaymentAttemptCard(
+    attempt: PaymentAttempt,
+    isSubmitting: Boolean,
+    onVerify: () -> Unit,
+    onReject: (String) -> Unit
+) {
+    var rejectionReason by remember(attempt.attemptId) {
+        mutableStateOf("")
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Payment attempt: ${attempt.status}",
+                fontWeight = FontWeight.Bold
+            )
+
+            Text("UTR / transaction reference: ${attempt.utr}")
+            Text("Amount: ₹${attempt.amount.toInt()}")
+            Text(
+                "Submitted: " +
+                        (attempt.submittedAt?.toDate()?.toString()
+                            ?: "Not available")
+            )
+
+            if (!attempt.proofImageUrl.isNullOrBlank()) {
+                Text(
+                    text = "Payment proof URL: ${attempt.proofImageUrl}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                Text(
+                    text = "No payment screenshot was attached.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            when (attempt.status) {
+                TokenPaymentAttemptStatus.SUBMITTED.name -> {
+                    Text(
+                        text = "Check the UTR against your actual bank or UPI transaction history before making a decision.",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    Button(
+                        onClick = onVerify,
+                        enabled = !isSubmitting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Verify Payment")
+                    }
+
+                    OutlinedTextField(
+                        value = rejectionReason,
+                        onValueChange = { rejectionReason = it },
+                        label = { Text("Reason for rejection") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
+
+                    OutlinedButton(
+                        onClick = {
+                            onReject(rejectionReason.trim())
+                        },
+                        enabled = !isSubmitting &&
+                                rejectionReason.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Reject Payment")
+                    }
+                }
+
+                TokenPaymentAttemptStatus.VERIFIED.name -> {
+                    Text(
+                        text = "Payment verified.",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                TokenPaymentAttemptStatus.REJECTED.name -> {
+                    Text(
+                        text = "Rejected: ${attempt.rejectionReason.orEmpty()}",
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             }
         }
@@ -554,7 +997,9 @@ private fun OwnerBookingCard(
     onRejectExtension: () -> Unit,
     onConfirmVacated: () -> Unit
 ) {
-    val isPending = booking.status == BookingStatus.PENDING.name
+    val isPending =
+        booking.status == BookingStatus.PENDING.name &&
+                booking.ownerDecisionStatus == "PENDING"
 
     val hasPendingMoveOut =
         booking.moveOutRequestStatus == MoveOutRequestStatus.PENDING.name

@@ -8,6 +8,8 @@ import com.splitstay.app.booking.data.BedInquiry
 import com.splitstay.app.booking.data.BedInquiryStatus
 import com.splitstay.app.booking.data.Booking
 import com.splitstay.app.booking.data.BookingRepository
+import com.splitstay.app.booking.data.OwnerUpiProfile
+import com.splitstay.app.booking.data.PaymentAttempt
 import com.splitstay.app.booking.data.StudentBedInquiryRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +34,17 @@ data class BookingUiState(
 
     val studentBedInquiries: List<BedInquiry> = emptyList(),
     val isLoadingStudentInquiries: Boolean = false,
-    val studentInquiryError: String? = null
+    val studentInquiryError: String? = null,
+
+    // PAYMENT: payment attempts for the selected booking
+    val paymentAttempts: List<PaymentAttempt> = emptyList(),
+    val isLoadingPaymentAttempts: Boolean = false,
+    val paymentAttemptsError: String? = null,
+
+    // PAYMENT: owner UPI profile
+    val ownerUpiProfile: OwnerUpiProfile? = null,
+    val isLoadingOwnerUpiProfile: Boolean = false,
+    val ownerUpiProfileError: String? = null
 )
 
 class BookingViewModel(
@@ -48,6 +60,8 @@ class BookingViewModel(
     private var inquiryObservationJob: Job? = null
     private var ownerInquiryObservationJob: Job? = null
     private var studentInquiryObservationJob: Job? = null
+    private var paymentAttemptsObservationJob: Job? = null
+    private var ownerUpiObservationJob: Job? = null
 
     private fun startSubmission() {
         _uiState.value = _uiState.value.copy(
@@ -94,7 +108,9 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // STUDENT: NORMAL BOOKING
+    // ---------------------------------------------------------
 
     fun requestBooking(
         propertyId: String,
@@ -115,7 +131,9 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // STUDENT: MOVE-OUT
+    // ---------------------------------------------------------
 
     fun requestMoveOut(
         bookingId: String,
@@ -132,7 +150,9 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // STUDENT: EXTENSION
+    // ---------------------------------------------------------
 
     fun requestExtension(
         bookingId: String,
@@ -149,7 +169,9 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // OWNER: EARLY VACANCY CONFIRMATION
+    // ---------------------------------------------------------
 
     fun confirmStudentVacated(
         bookingId: String,
@@ -166,7 +188,9 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // STUDENT: SUBMIT OCCUPIED-BED INQUIRY
+    // ---------------------------------------------------------
 
     fun submitBedInquiry(
         propertyId: String,
@@ -189,7 +213,9 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // OWNER: OBSERVE INQUIRIES FOR ONE EXACT BED
+    // ---------------------------------------------------------
 
     fun observeBedInquiries(
         propertyId: String,
@@ -227,7 +253,9 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // OWNER: OBSERVE ALL INQUIRIES ADDRESSED TO THIS OWNER
+    // ---------------------------------------------------------
 
     fun observeOwnerBedInquiries() {
         ownerInquiryObservationJob?.cancel()
@@ -256,7 +284,9 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // STUDENT: OBSERVE ALL INQUIRIES SUBMITTED BY THIS STUDENT
+    // ---------------------------------------------------------
 
     fun observeStudentBedInquiries() {
         studentInquiryObservationJob?.cancel()
@@ -286,13 +316,13 @@ class BookingViewModel(
         }
     }
 
-    // RESTART THE STUDENT INQUIRY LISTENER
-
     fun refreshStudentBedInquiries() {
         observeStudentBedInquiries()
     }
 
+    // ---------------------------------------------------------
     // OWNER: RESPOND TO AN INQUIRY
+    // ---------------------------------------------------------
 
     fun updateBedInquiry(
         inquiryId: String,
@@ -311,7 +341,9 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // STUDENT / OWNER: OBSERVE BOOKINGS
+    // ---------------------------------------------------------
 
     fun observeStudentBookings() {
         observeBookings(isOwner = false)
@@ -353,12 +385,14 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // OWNER: APPROVE / REJECT BOOKING
+    // ---------------------------------------------------------
 
     fun approveBooking(bookingId: String) {
         submit(
             fallback = "Unable to approve booking.",
-            success = "Booking approved successfully."
+            success = "Booking approved. Student has 24 hours to submit the token payment."
         ) {
             repository.approveBooking(bookingId)
         }
@@ -373,7 +407,176 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
+    // PAYMENT: OWNER UPI PROFILE
+    // ---------------------------------------------------------
+
+    fun saveOwnerUpiProfile(
+        upiId: String,
+        payeeName: String,
+        qrImageUrl: String?
+    ) {
+        submit(
+            fallback = "Unable to save UPI payment details.",
+            success = "UPI payment details saved successfully."
+        ) {
+            repository.saveOwnerUpiProfile(
+                upiId = upiId,
+                payeeName = payeeName,
+                qrImageUrl = qrImageUrl
+            )
+        }
+    }
+
+    fun observeOwnerUpiProfile() {
+        ownerUpiObservationJob?.cancel()
+
+        ownerUpiObservationJob = viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoadingOwnerUpiProfile = true,
+                ownerUpiProfileError = null
+            )
+
+            try {
+                repository.observeOwnerUpiProfile().collect { profile ->
+                    _uiState.value = _uiState.value.copy(
+                        ownerUpiProfile = profile,
+                        isLoadingOwnerUpiProfile = false,
+                        ownerUpiProfileError = null
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoadingOwnerUpiProfile = false,
+                    ownerUpiProfileError = e.message
+                        ?: "Unable to load UPI payment details."
+                )
+            }
+        }
+    }
+
+    fun loadOwnerUpiProfile(ownerId: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoadingOwnerUpiProfile = true,
+                ownerUpiProfileError = null
+            )
+
+            try {
+                val profile = repository.getOwnerUpiProfile(ownerId)
+
+                _uiState.value = _uiState.value.copy(
+                    ownerUpiProfile = profile,
+                    isLoadingOwnerUpiProfile = false,
+                    ownerUpiProfileError = null
+                )
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoadingOwnerUpiProfile = false,
+                    ownerUpiProfileError = e.message
+                        ?: "Unable to load owner payment details."
+                )
+            }
+        }
+    }
+
+    // ---------------------------------------------------------
+    // PAYMENT: STUDENT SUBMITS TOKEN PAYMENT
+    // ---------------------------------------------------------
+
+    fun submitTokenPayment(
+        bookingId: String,
+        utr: String,
+        proofImageUrl: String?
+    ) {
+        submit(
+            fallback = "Unable to submit token payment details.",
+            success = "Payment details submitted. The owner must verify the transaction."
+        ) {
+            repository.submitTokenPayment(
+                bookingId = bookingId,
+                utr = utr,
+                proofImageUrl = proofImageUrl
+            )
+        }
+    }
+
+    // ---------------------------------------------------------
+    // PAYMENT: OBSERVE PAYMENT ATTEMPTS FOR A BOOKING
+    // ---------------------------------------------------------
+
+    fun observePaymentAttempts(bookingId: String) {
+        paymentAttemptsObservationJob?.cancel()
+
+        paymentAttemptsObservationJob = viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoadingPaymentAttempts = true,
+                paymentAttemptsError = null,
+                paymentAttempts = emptyList()
+            )
+
+            try {
+                repository.observePaymentAttempts(bookingId)
+                    .collect { attempts ->
+                        _uiState.value = _uiState.value.copy(
+                            paymentAttempts = attempts,
+                            isLoadingPaymentAttempts = false,
+                            paymentAttemptsError = null
+                        )
+                    }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoadingPaymentAttempts = false,
+                    paymentAttemptsError = e.message
+                        ?: "Unable to load payment attempts."
+                )
+            }
+        }
+    }
+
+    // ---------------------------------------------------------
+    // PAYMENT: OWNER VERIFIES PAYMENT
+    // ---------------------------------------------------------
+
+    fun verifyTokenPayment(
+        bookingId: String,
+        attemptId: String
+    ) {
+        submit(
+            fallback = "Unable to verify token payment.",
+            success = "Payment verified successfully. Booking is now confirmed."
+        ) {
+            repository.verifyTokenPayment(
+                bookingId = bookingId,
+                attemptId = attemptId
+            )
+        }
+    }
+
+    // ---------------------------------------------------------
+    // PAYMENT: OWNER REJECTS PAYMENT
+    // ---------------------------------------------------------
+
+    fun rejectTokenPayment(
+        bookingId: String,
+        attemptId: String,
+        rejectionReason: String
+    ) {
+        submit(
+            fallback = "Unable to reject token payment.",
+            success = "Payment attempt rejected."
+        ) {
+            repository.rejectTokenPayment(
+                bookingId = bookingId,
+                attemptId = attemptId,
+                rejectionReason = rejectionReason
+            )
+        }
+    }
+
+    // ---------------------------------------------------------
     // OWNER: APPROVE / REJECT MOVE-OUT
+    // ---------------------------------------------------------
 
     fun approveMoveOutRequest(bookingId: String) {
         submit(
@@ -393,7 +596,9 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // OWNER: APPROVE / REJECT EXTENSION
+    // ---------------------------------------------------------
 
     fun approveExtensionRequest(bookingId: String) {
         submit(
@@ -413,7 +618,9 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // STUDENT: CANCEL PENDING BOOKING
+    // ---------------------------------------------------------
 
     fun cancelBooking(bookingId: String) {
         submit(
@@ -424,7 +631,9 @@ class BookingViewModel(
         }
     }
 
+    // ---------------------------------------------------------
     // CLEAR UI MESSAGES
+    // ---------------------------------------------------------
 
     fun clearMessages() {
         _uiState.value = _uiState.value.copy(
@@ -432,7 +641,9 @@ class BookingViewModel(
             message = null,
             inquiryError = null,
             ownerInquiryError = null,
-            studentInquiryError = null
+            studentInquiryError = null,
+            paymentAttemptsError = null,
+            ownerUpiProfileError = null
         )
     }
 
@@ -441,6 +652,8 @@ class BookingViewModel(
         inquiryObservationJob?.cancel()
         ownerInquiryObservationJob?.cancel()
         studentInquiryObservationJob?.cancel()
+        paymentAttemptsObservationJob?.cancel()
+        ownerUpiObservationJob?.cancel()
         super.onCleared()
     }
 }

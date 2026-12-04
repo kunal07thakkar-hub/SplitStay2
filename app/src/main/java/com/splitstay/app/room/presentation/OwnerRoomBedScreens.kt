@@ -1,3 +1,4 @@
+
 package com.splitstay.app.room.presentation
 
 import androidx.compose.foundation.clickable
@@ -42,6 +43,8 @@ import com.splitstay.app.booking.data.Booking
 import com.splitstay.app.booking.data.BookingStatus
 import com.splitstay.app.booking.data.ExtensionRequestStatus
 import com.splitstay.app.booking.data.MoveOutRequestStatus
+import com.splitstay.app.booking.data.OwnerDecisionStatus
+import com.splitstay.app.booking.data.TokenPaymentStatus
 import com.splitstay.app.booking.presentation.BookingViewModel
 import com.splitstay.app.property.data.PropertyListing
 import com.splitstay.app.room.data.Bed
@@ -50,6 +53,9 @@ import com.splitstay.app.room.data.BedStatus
 import com.splitstay.app.room.data.Room
 import com.splitstay.app.room.data.RoomDraft
 import java.time.LocalDate
+import com.google.firebase.Timestamp
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -76,7 +82,6 @@ fun OwnerRoomBedManagementScreen(
     val isSaving by roomBedViewModel.isSaving.collectAsState()
     val error by roomBedViewModel.error.collectAsState()
     val message by roomBedViewModel.message.collectAsState()
-
     val bookingState by bookingViewModel.uiState.collectAsState()
 
     var showRoomDialog by remember { mutableStateOf(false) }
@@ -136,22 +141,35 @@ fun OwnerRoomBedManagementScreen(
         }
     }
 
+    // A booking remains PENDING until the student's token payment is verified.
+    // OwnerDecisionStatus determines whether the owner has already decided.
     val pendingBookingRequests = remember(bookingsForSelectedBed) {
-        bookingsForSelectedBed.filter {
-            it.status == BookingStatus.PENDING.name
+        bookingsForSelectedBed.filter { booking ->
+            booking.status == BookingStatus.PENDING.name &&
+                    booking.ownerDecisionStatus == OwnerDecisionStatus.PENDING.name
+        }
+    }
+
+    // Approved by owner, but the student has not completed token payment yet.
+    val awaitingTokenPaymentBookings = remember(bookingsForSelectedBed) {
+        bookingsForSelectedBed.filter { booking ->
+            booking.status == BookingStatus.PENDING.name &&
+                    booking.ownerDecisionStatus == OwnerDecisionStatus.APPROVED.name &&
+                    booking.tokenPaymentStatus == TokenPaymentStatus.PENDING.name
         }
     }
 
     val currentStudentBookings = remember(bookingsForSelectedBed) {
-        bookingsForSelectedBed.filter {
-            it.status == BookingStatus.APPROVED.name
+        bookingsForSelectedBed.filter { booking ->
+            booking.status == BookingStatus.APPROVED.name &&
+                    booking.tokenPaymentStatus == TokenPaymentStatus.VERIFIED.name
         }
     }
 
     val bookingHistory = remember(bookingsForSelectedBed) {
-        bookingsForSelectedBed.filter {
-            it.status != BookingStatus.PENDING.name &&
-                    it.status != BookingStatus.APPROVED.name
+        bookingsForSelectedBed.filter { booking ->
+            booking.status != BookingStatus.PENDING.name &&
+                    booking.status != BookingStatus.APPROVED.name
         }
     }
 
@@ -450,14 +468,15 @@ fun OwnerRoomBedManagementScreen(
                                 )
 
                                 Text(
-                                    "${pendingBookingRequests.size} pending booking request(s) • " +
+                                    "${pendingBookingRequests.size} awaiting owner decision • " +
+                                            "${awaitingTokenPaymentBookings.size} awaiting token payment • " +
                                             "${bookingState.bedInquiries.count {
                                                 it.status != BedInquiryStatus.CLOSED.name
-                                            }} open inquiry/inquiries"
+                                            }} open inquiries"
                                 )
 
                                 Text(
-                                    "Review prospective students, respond to inquiries, and approve or reject bookings."
+                                    "Review booking requests, track approved bookings awaiting payment, and respond to inquiries."
                                 )
 
                                 Text(
@@ -511,12 +530,12 @@ fun OwnerRoomBedManagementScreen(
                         )
 
                         Text(
-                            "New Booking Requests",
+                            "Booking Requests Awaiting Your Decision",
                             style = MaterialTheme.typography.titleMedium
                         )
 
                         Text(
-                            "Students who have requested to book this bed.",
+                            "Approve or reject these requests. Approval keeps the bed locked while the student completes token payment.",
                             style = MaterialTheme.typography.bodySmall
                         )
 
@@ -533,7 +552,7 @@ fun OwnerRoomBedManagementScreen(
                             }
 
                             pendingBookingRequests.isEmpty() -> {
-                                Text("No pending booking requests for this bed.")
+                                Text("No booking requests are awaiting your decision.")
                             }
 
                             else -> {
@@ -549,6 +568,25 @@ fun OwnerRoomBedManagementScreen(
                                         }
                                     )
                                 }
+                            }
+                        }
+
+                        if (awaitingTokenPaymentBookings.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                "Approved — Awaiting Token Payment",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+
+                            Text(
+                                "You have approved these bookings. The bed remains locked until the student's payment is verified.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+
+                            awaitingTokenPaymentBookings.forEach { booking ->
+                                AwaitingTokenPaymentCard(booking)
                             }
                         }
 
@@ -616,11 +654,10 @@ fun OwnerRoomBedManagementScreen(
 
                     selectedBed != null &&
                             selectedBedSection == BedManagementSection.CURRENT_STUDENT -> {
-                        val bed = selectedBed!!
                         val room = selectedRoom!!
 
                         Text(
-                            "${selectedProperty?.propertyName} • Room ${room.roomNumber} • Bed ${bed.bedNumber}",
+                            "${selectedProperty?.propertyName} • Room ${room.roomNumber} • Bed ${selectedBed!!.bedNumber}",
                             style = MaterialTheme.typography.bodyMedium
                         )
 
@@ -642,7 +679,7 @@ fun OwnerRoomBedManagementScreen(
                             }
 
                             currentStudentBookings.isEmpty() -> {
-                                Text("There is no active approved student for this bed.")
+                                Text("There is no confirmed student occupying this bed yet.")
                             }
 
                             else -> {
@@ -651,30 +688,21 @@ fun OwnerRoomBedManagementScreen(
                                         booking = booking,
                                         isSubmitting = bookingState.isSubmitting,
                                         onApproveMoveOut = {
-                                            bookingViewModel.approveMoveOutRequest(
-                                                booking.id
-                                            )
+                                            bookingViewModel.approveMoveOutRequest(booking.id)
                                         },
                                         onRejectMoveOut = {
-                                            bookingViewModel.rejectMoveOutRequest(
-                                                booking.id
-                                            )
+                                            bookingViewModel.rejectMoveOutRequest(booking.id)
                                         },
                                         onApproveExtension = {
-                                            bookingViewModel.approveExtensionRequest(
-                                                booking.id
-                                            )
+                                            bookingViewModel.approveExtensionRequest(booking.id)
                                         },
                                         onRejectExtension = {
-                                            bookingViewModel.rejectExtensionRequest(
-                                                booking.id
-                                            )
+                                            bookingViewModel.rejectExtensionRequest(booking.id)
                                         },
                                         onConfirmVacated = {
                                             bookingViewModel.confirmStudentVacated(
                                                 bookingId = booking.id,
-                                                actualVacatedDate =
-                                                    LocalDate.now().toString()
+                                                actualVacatedDate = LocalDate.now().toString()
                                             )
                                         }
                                     )
@@ -816,6 +844,44 @@ private enum class BedManagementSection {
     CURRENT_STUDENT
 }
 
+private fun formatFirestoreTimestamp(timestamp: Timestamp?): String {
+    if (timestamp == null) return "Not set"
+
+    return SimpleDateFormat(
+        "dd MMM yyyy, hh:mm a",
+        Locale.getDefault()
+    ).format(timestamp.toDate())
+}
+@Composable
+private fun AwaitingTokenPaymentCard(booking: Booking) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                booking.studentName.ifBlank { "Student" },
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Text("Booking status: Awaiting token payment")
+            Text("Owner decision: Approved")
+            Text("Token amount: ₹${booking.tokenAmount.toInt()}")
+            Text("Payment status: ${booking.tokenPaymentStatus}")
+
+            Text(
+                "Payment deadline: ${formatFirestoreTimestamp(booking.tokenPaymentDeadline)}"
+            )
+
+            Text(
+                "The bed remains locked until payment is verified from the owner's payment records.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
 @Composable
 private fun BedBookingRequestCard(
     booking: Booking,
@@ -915,8 +981,7 @@ private fun CurrentOccupantRequestCard(
     val canConfirmEarlyVacancy =
         booking.status == BookingStatus.APPROVED.name &&
                 booking.actualVacatedDate.isBlank() &&
-                booking.moveOutRequestStatus ==
-                MoveOutRequestStatus.APPROVED.name &&
+                booking.moveOutRequestStatus == MoveOutRequestStatus.APPROVED.name &&
                 approvedMoveOutDate != null &&
                 !LocalDate.now().isAfter(approvedMoveOutDate)
 
@@ -993,9 +1058,7 @@ private fun CurrentOccupantRequestCard(
                 }
 
                 if (booking.requestedExtensionDays > 0) {
-                    Text(
-                        "Additional days requested: ${booking.requestedExtensionDays}"
-                    )
+                    Text("Additional days requested: ${booking.requestedExtensionDays}")
                 }
 
                 if (hasPendingExtension) {

@@ -1,3 +1,4 @@
+
 package com.splitstay.app.booking.data
 
 import com.google.firebase.Timestamp
@@ -24,6 +25,25 @@ enum class ExtensionRequestStatus {
     REJECTED
 }
 
+enum class OwnerDecisionStatus {
+    PENDING,
+    APPROVED,
+    REJECTED
+}
+
+enum class TokenPaymentStatus {
+    NOT_STARTED,
+    PENDING,
+    VERIFIED
+}
+
+enum class TokenPaymentAttemptStatus {
+    NONE,
+    SUBMITTED,
+    VERIFIED,
+    REJECTED
+}
+
 data class Booking(
     val id: String = "",
     val studentId: String = "",
@@ -41,6 +61,22 @@ data class Booking(
 
     val status: String = BookingStatus.PENDING.name,
     val moveInDate: String = "",
+
+    // Owner booking decision
+    val ownerDecisionStatus: String = OwnerDecisionStatus.PENDING.name,
+
+    // Token payment details
+    val tokenAmount: Double = 1000.0,
+    val tokenPaymentStatus: String = TokenPaymentStatus.NOT_STARTED.name,
+    val tokenPaymentDeadline: Timestamp? = null,
+    val tokenPaymentRetryDeadline: Timestamp? = null,
+    val tokenPaymentRetryCount: Int = 0,
+    val tokenPaymentAttemptStatus: String =
+        TokenPaymentAttemptStatus.NONE.name,
+    val tokenPaidAt: Timestamp? = null,
+
+    // Links booking to the latest submitted payment attempt
+    val lastPaymentAttemptId: String = "",
 
     // Original move-out request
     val requestedMoveOutDate: String = "",
