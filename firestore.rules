@@ -322,7 +322,7 @@ service cloud.firestore {
         && bedBefore.ownerUid == before.ownerId
         && after.status == "CANCELLED"
         && after.diff(before).affectedKeys().hasOnly(["status", "updatedAt"])
-        && after.updatedAt is timestamp
+        && after.updatedAt == request.time
         && bedAfter.status == "AVAILABLE"
         && bedAfter.ownerUid == bedBefore.ownerUid
         && !("activeBookingId" in bedAfter)
@@ -1452,7 +1452,8 @@ service cloud.firestore {
               )
               ||
               (
-                netDue == paid
+                netDue >= (paid - 0.01)
+                && netDue <= (paid + 0.01)
                 && after.balance == 0
                 && after.creditAmount == 0
                 && after.status == "PAID"
@@ -1498,7 +1499,8 @@ service cloud.firestore {
             && rentBooking().ownerId == request.auth.uid
             && rentBooking().status == "CANCELLED"
             && rentBooking().moveInDateAt is timestamp
-            && rentBooking().moveInDateAt > request.time
+            && rentBooking().updatedAt is timestamp
+            && rentBooking().updatedAt < rentBooking().moveInDateAt
             && resource.data.ownerId == request.auth.uid
             && after.diff(resource.data).affectedKeys().hasOnly([
               "amountDue", "tokenCreditApplied", "balance",

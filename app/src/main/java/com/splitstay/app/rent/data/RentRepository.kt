@@ -350,11 +350,16 @@ class RentRepository(
         return changedCount
     }
 
-
     /**
      * A booking cancelled before its move-in timestamp must not leave rent due.
      * Any rent already verified remains visible as a historical credit. The
      * token payment is separate and is never refunded or added to rent paid.
+     *
+     * BookingRepository.cancelBooking() writes updatedAt at cancellation.
+     * A cancelled booking cannot subsequently be modified through the allowed
+     * booking update rules, so that timestamp remains the cancellation time.
+     * We compare it with moveInDateAt rather than comparing moveInDateAt with
+     * the current time. This also supports delayed owner-side rent cleanup.
      */
     private suspend fun voidCancelledBookingCycles(
         bookingDocument: DocumentSnapshot,
@@ -362,7 +367,10 @@ class RentRepository(
     ): Int {
         val bookingId = bookingDocument.id
         val moveInAt = bookingDocument.getTimestamp("moveInDateAt") ?: return 0
-        if (moveInAt.toDate().time <= System.currentTimeMillis()) return 0
+        val cancelledAt = bookingDocument.getTimestamp("updatedAt") ?: return 0
+
+        if (cancelledAt >= moveInAt) return 0
+
         if (bookingDocument.getString("status") != "CANCELLED" ||
             bookingDocument.getString("ownerId") != ownerUid
         ) return 0
@@ -379,17 +387,24 @@ class RentRepository(
             val updated = firestore.runTransaction { transaction ->
                 val currentBooking = transaction.get(bookingRef(bookingId))
                 val currentCycle = transaction.get(reference)
+
                 val currentMoveIn = currentBooking.getTimestamp("moveInDateAt")
+                val currentCancelledAt = currentBooking.getTimestamp("updatedAt")
+
                 if (!currentBooking.exists() || !currentCycle.exists() ||
                     currentBooking.getString("status") != "CANCELLED" ||
                     currentBooking.getString("ownerId") != ownerUid ||
                     currentMoveIn == null ||
-                    currentMoveIn.toDate().time <= System.currentTimeMillis()
+                    currentCancelledAt == null ||
+                    currentCancelledAt >= currentMoveIn
                 ) {
                     false
                 } else {
-                    val alreadyVoided = number(currentCycle, "amountDue") <= 0.009 &&
-                            currentCycle.getString("adjustmentReason") == "BOOKING_CANCELLED_BEFORE_MOVE_IN"
+                    val alreadyVoided =
+                        number(currentCycle, "amountDue") <= 0.009 &&
+                                currentCycle.getString("adjustmentReason") ==
+                                "BOOKING_CANCELLED_BEFORE_MOVE_IN"
+
                     if (alreadyVoided) {
                         false
                     } else {

@@ -2012,7 +2012,7 @@
                     bookingRef,
                     mapOf(
                         "status" to BookingStatus.CANCELLED.name,
-                        "updatedAt" to now
+                        "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
 

@@ -1,4 +1,3 @@
-
 package com.splitstay.app.rent.data
 
 import com.splitstay.app.booking.data.Booking
@@ -112,6 +111,41 @@ class RentCycleCalculatorTest {
         assertEquals(645.16, cycles[0].tokenCreditApplied, 0.001)
         assertEquals(354.84, cycles[1].tokenCreditApplied, 0.001)
         assertEquals(9_645.16, cycles[1].amountDue - cycles[1].tokenCreditApplied, 0.001)
+    }
+
+    @Test
+    fun tokenFullyCoversFirstCycleAndRemainingCreditCarriesForward() {
+        val booking = Booking(
+            monthlyRent = 10_000.0,
+            tokenAmount = 1_000.0,
+            moveInDate = "2026-12-30",
+            status = "APPROVED",
+            tokenPaymentStatus = "VERIFIED"
+        )
+
+        val cycles = RentCycleCalculator.calculateCycles(
+            booking = booking,
+            throughDate = LocalDate.parse("2027-01-10")
+        )
+
+        assertEquals(2, cycles.size)
+
+        // The token completely covers the first cycle.
+        assertEquals(645.16, cycles[0].amountDue, 0.001)
+        assertEquals(645.16, cycles[0].tokenCreditApplied, 0.001)
+        assertEquals(
+            0.0,
+            cycles[0].amountDue - cycles[0].tokenCreditApplied,
+            0.001
+        )
+
+        // Only the unused token amount is applied to the next cycle.
+        assertEquals(354.84, cycles[1].tokenCreditApplied, 0.001)
+        assertEquals(
+            9_645.16,
+            cycles[1].amountDue - cycles[1].tokenCreditApplied,
+            0.001
+        )
     }
 
     @Test
