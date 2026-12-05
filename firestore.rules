@@ -305,10 +305,8 @@ service cloud.firestore {
     function validStudentBookingCancellation(bookingId) {
       let before = resource.data;
       let after = request.resource.data;
-      let bedRef = bedPath(before.propertyId, before.roomId, before.bedId);
-      let bedBefore = get(bedRef).data;
-      let bedAfter = getAfter(bedRef).data;
 
+      // Reject ineligible cancellation states before reading the linked bed.
       return activeStudent()
         && before.studentId == request.auth.uid
         && before.status in ["PENDING", "APPROVED"]
@@ -317,12 +315,20 @@ service cloud.firestore {
         && before.tokenPaymentAttemptStatus in ["NONE", "REJECTED", "VERIFIED"]
         && before.moveInDateAt is timestamp
         && before.moveInDateAt > request.time
-        && bedBefore.status in ["LOCKED", "OCCUPIED"]
-        && bedBefore.activeBookingId == bookingId
-        && bedBefore.ownerUid == before.ownerId
         && after.status == "CANCELLED"
         && after.diff(before).affectedKeys().hasOnly(["status", "updatedAt"])
         && after.updatedAt == request.time
+        && validStudentBookingCancellationBedState(bookingId, before);
+    }
+
+    function validStudentBookingCancellationBedState(bookingId, before) {
+      let bedRef = bedPath(before.propertyId, before.roomId, before.bedId);
+      let bedBefore = get(bedRef).data;
+      let bedAfter = getAfter(bedRef).data;
+
+      return bedBefore.status in ["LOCKED", "OCCUPIED"]
+        && bedBefore.activeBookingId == bookingId
+        && bedBefore.ownerUid == before.ownerId
         && bedAfter.status == "AVAILABLE"
         && bedAfter.ownerUid == bedBefore.ownerUid
         && !("activeBookingId" in bedAfter)
@@ -1085,47 +1091,59 @@ service cloud.firestore {
         allow delete: if ownsRoom(propertyId, roomId);
 
 
-function validStudentBedCancellationRelease(
-  propertyId,
-  roomId,
-  bedId
-) {
-  let bookingId = resource.data.activeBookingId;
-  let bookingRef = bookingPath(bookingId);
-  let booking = get(bookingRef).data;
-  let bookingAfter = getAfter(bookingRef).data;
+    function validStudentBedCancellationRelease(
+      propertyId,
+      roomId,
+      bedId
+    ) {
+      // Apply cheap identity and document-shape checks before cross-document reads.
+      return activeStudent()
+        && resource.data.status in ["LOCKED", "OCCUPIED"]
+        && resource.data.activeBookingId is string
+        && resource.data.ownerUid is string
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && (
+          resource.data.status != "LOCKED"
+          || resource.data.lockedByStudentId == request.auth.uid
+        )
+        && request.resource.data.status == "AVAILABLE"
+        && !("activeBookingId" in request.resource.data)
+        && !("lockedByStudentId" in request.resource.data)
+        && request.resource.data.expectedAvailableDate == ""
+        && request.resource.data.expectedAvailableAt == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status", "activeBookingId", "lockedByStudentId",
+          "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
+        ])
+        && request.resource.data.updatedAt is timestamp
+        && validStudentBedCancellationBookingState(
+          propertyId, roomId, bedId, resource.data.activeBookingId
+        );
+    }
 
-  return activeStudent()
-    && resource.data.status in ["LOCKED", "OCCUPIED"]
-    && resource.data.ownerUid is string
-    && request.resource.data.ownerUid == resource.data.ownerUid
-    && (
-      resource.data.status != "LOCKED"
-      || resource.data.lockedByStudentId == request.auth.uid
-    )
-    && booking.studentId == request.auth.uid
-    && booking.ownerId == resource.data.ownerUid
-    && booking.propertyId == propertyId
-    && booking.roomId == roomId
-    && booking.bedId == bedId
-    && booking.status in ["PENDING", "APPROVED"]
-    && booking.ownerDecisionStatus in ["PENDING", "APPROVED"]
-    && booking.tokenPaymentStatus in ["NOT_STARTED", "PENDING", "VERIFIED"]
-    && booking.tokenPaymentAttemptStatus in ["NONE", "REJECTED", "VERIFIED"]
-    && booking.moveInDateAt is timestamp
-    && booking.moveInDateAt > request.time
-    && request.resource.data.status == "AVAILABLE"
-    && !("activeBookingId" in request.resource.data)
-    && !("lockedByStudentId" in request.resource.data)
-    && request.resource.data.expectedAvailableDate == ""
-    && request.resource.data.expectedAvailableAt == null
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-      "status", "activeBookingId", "lockedByStudentId",
-      "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
-    ])
-    && request.resource.data.updatedAt is timestamp
-    && bookingAfter.status == "CANCELLED";
-}
+    function validStudentBedCancellationBookingState(
+      propertyId,
+      roomId,
+      bedId,
+      bookingId
+    ) {
+      let bookingRef = bookingPath(bookingId);
+      let booking = get(bookingRef).data;
+      let bookingAfter = getAfter(bookingRef).data;
+
+      return booking.studentId == request.auth.uid
+        && booking.ownerId == resource.data.ownerUid
+        && booking.propertyId == propertyId
+        && booking.roomId == roomId
+        && booking.bedId == bedId
+        && booking.status in ["PENDING", "APPROVED"]
+        && booking.ownerDecisionStatus in ["PENDING", "APPROVED"]
+        && booking.tokenPaymentStatus in ["NOT_STARTED", "PENDING", "VERIFIED"]
+        && booking.tokenPaymentAttemptStatus in ["NONE", "REJECTED", "VERIFIED"]
+        && booking.moveInDateAt is timestamp
+        && booking.moveInDateAt > request.time
+        && bookingAfter.status == "CANCELLED";
+    }
 
         // -----------------------------------------------------
         // BEDS
@@ -1157,128 +1175,113 @@ function validStudentBedCancellationRelease(
 
 
 allow update: if
-  // Student cancellation: release the linked bed atomically.
-  // The helper verifies the student's identity and booking state.
   (
-    resource.data.status in ["LOCKED", "OCCUPIED"]
-    && resource.data.activeBookingId is string
-    && request.resource.data.status == "AVAILABLE"
-    && validStudentBedCancellationRelease(propertyId, roomId, bedId)
+    request.resource.data.status == "AVAILABLE"
+    && resource.data.status in ["LOCKED", "OCCUPIED"]
   )
-
-  // Student locks an available bed.
-  || (
-    resource.data.status == "AVAILABLE"
-    && validStudentBedLock(propertyId, roomId, bedId)
-  )
-
-  // Owner updates and owner-authorized bed operations.
-  || (
-    approvedOwner()
-    && (
-      // Owner updates an available bed.
+  ? (
+      // Student cancellation: release the linked bed atomically.
       (
-        resource.data.status in ["AVAILABLE", "NOTICE"]
-        && ownsBed(propertyId, roomId, bedId)
-        && !("activeBookingId" in resource.data)
-        && request.resource.data.status in ["AVAILABLE", "NOTICE"]
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          "status", "monthlyRent", "expectedAvailableDate",
-          "expectedAvailableAt", "updatedAt"
-        ])
-        && request.resource.data.expectedAvailableDate == ""
-        && request.resource.data.expectedAvailableAt == null
-      )
-
-      // Owner updates an occupied bed's availability schedule.
-      || (
-        resource.data.status == "OCCUPIED"
-        && resource.data.ownerUid == request.auth.uid
-        && request.resource.data.status == "OCCUPIED"
-        && request.resource.data.activeBookingId == resource.data.activeBookingId
-        && request.resource.data.expectedAvailableDate is string
-        && request.resource.data.expectedAvailableAt is timestamp
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
-        ])
-        && getAfter(
-          bookingPath(resource.data.activeBookingId)
-        ).data.bedAvailableAt == request.resource.data.expectedAvailableAt
-      )
-
-      // Owner clears a rejected move-out schedule.
-      || (
-        resource.data.status == "OCCUPIED"
-        && resource.data.ownerUid == request.auth.uid
-        && request.resource.data.status == "OCCUPIED"
-        && request.resource.data.activeBookingId == resource.data.activeBookingId
-        && request.resource.data.expectedAvailableDate == ""
-        && request.resource.data.expectedAvailableAt == null
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
-        ])
-        && getAfter(
-          bookingPath(resource.data.activeBookingId)
-        ).data.status == "APPROVED"
-        && getAfter(
-          bookingPath(resource.data.activeBookingId)
-        ).data.moveOutRequestStatus == "REJECTED"
-        && getAfter(
-          bookingPath(resource.data.activeBookingId)
-        ).data.ownerId == request.auth.uid
-      )
-
-      // Payment verification.
-      || (
-        resource.data.status == "LOCKED"
+        resource.data.status in ["LOCKED", "OCCUPIED"]
         && resource.data.activeBookingId is string
-        && validBedOccupiedAfterPayment(propertyId, roomId, bedId)
+        && validStudentBedCancellationRelease(propertyId, roomId, bedId)
       )
-
-      // Final payment rejection.
+      // Owner releases a bed after final token-payment rejection.
       || (
         resource.data.status == "LOCKED"
         && resource.data.activeBookingId is string
         && validBedReleaseAfterFinalPaymentRejection(propertyId, roomId, bedId)
       )
+      // Owner releases a bed after initial booking rejection.
+      || (
+        resource.data.status == "LOCKED"
+        && resource.data.activeBookingId is string
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status", "activeBookingId", "lockedByStudentId",
+          "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
+        ])
+        && request.resource.data.status == "AVAILABLE"
+        && getAfter(bookingPath(resource.data.activeBookingId)).data.status == "REJECTED"
+        && getAfter(bookingPath(resource.data.activeBookingId)).data.ownerDecisionStatus == "REJECTED"
+        && !("activeBookingId" in request.resource.data)
+        && !("lockedByStudentId" in request.resource.data)
+        && request.resource.data.expectedAvailableDate == ""
+        && request.resource.data.expectedAvailableAt == null
+      )
+      // Normal scheduled bed release.
+      || (
+        resource.data.status == "OCCUPIED"
+        && resource.data.activeBookingId is string
+        && resource.data.expectedAvailableAt is timestamp
+        && resource.data.expectedAvailableAt <= request.time
+        && request.resource.data.status == "AVAILABLE"
+        && getAfter(bookingPath(resource.data.activeBookingId)).data.status == "COMPLETED"
+        && (activeStudent() || approvedOwner())
+        && validBedRelease(propertyId, roomId, bedId)
+      )
     )
-  )
-
-  // Owner releases a bed after initial booking rejection.
-  || (
-    resource.data.status == "LOCKED"
-    && resource.data.activeBookingId is string
-    && resource.data.ownerUid == request.auth.uid
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-      "status", "activeBookingId", "lockedByStudentId",
-      "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
-    ])
-    && request.resource.data.status == "AVAILABLE"
-    && getAfter(
-      bookingPath(resource.data.activeBookingId)
-    ).data.status == "REJECTED"
-    && getAfter(
-      bookingPath(resource.data.activeBookingId)
-    ).data.ownerDecisionStatus == "REJECTED"
-    && !("activeBookingId" in request.resource.data)
-    && !("lockedByStudentId" in request.resource.data)
-    && request.resource.data.expectedAvailableDate == ""
-    && request.resource.data.expectedAvailableAt == null
-  )
-
-  // Normal scheduled bed release.
-  || (
-    resource.data.status == "OCCUPIED"
-    && resource.data.activeBookingId is string
-    && resource.data.expectedAvailableAt is timestamp
-    && resource.data.expectedAvailableAt <= request.time
-    && request.resource.data.status == "AVAILABLE"
-    && getAfter(
-      bookingPath(resource.data.activeBookingId)
-    ).data.status == "COMPLETED"
-    && (activeStudent() || approvedOwner())
-    && validBedRelease(propertyId, roomId, bedId)
-  );
+  : (
+      // Student locks an available bed.
+      (
+        resource.data.status == "AVAILABLE"
+        && validStudentBedLock(propertyId, roomId, bedId)
+      )
+      // Owner updates and owner-authorized bed operations.
+      || (
+        resource.data.ownerUid == request.auth.uid
+        && approvedOwner()
+        && (
+          // Owner updates an available bed.
+          (
+            resource.data.status in ["AVAILABLE", "NOTICE"]
+            && ownsBed(propertyId, roomId, bedId)
+            && !("activeBookingId" in resource.data)
+            && request.resource.data.status in ["AVAILABLE", "NOTICE"]
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "status", "monthlyRent", "expectedAvailableDate",
+              "expectedAvailableAt", "updatedAt"
+            ])
+            && request.resource.data.expectedAvailableDate == ""
+            && request.resource.data.expectedAvailableAt == null
+          )
+          // Owner updates an occupied bed's availability schedule.
+          || (
+            resource.data.status == "OCCUPIED"
+            && resource.data.ownerUid == request.auth.uid
+            && request.resource.data.status == "OCCUPIED"
+            && request.resource.data.activeBookingId == resource.data.activeBookingId
+            && request.resource.data.expectedAvailableDate is string
+            && request.resource.data.expectedAvailableAt is timestamp
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
+            ])
+            && getAfter(bookingPath(resource.data.activeBookingId)).data.bedAvailableAt == request.resource.data.expectedAvailableAt
+          )
+          // Owner clears a rejected move-out schedule.
+          || (
+            resource.data.status == "OCCUPIED"
+            && resource.data.ownerUid == request.auth.uid
+            && request.resource.data.status == "OCCUPIED"
+            && request.resource.data.activeBookingId == resource.data.activeBookingId
+            && request.resource.data.expectedAvailableDate == ""
+            && request.resource.data.expectedAvailableAt == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
+            ])
+            && getAfter(bookingPath(resource.data.activeBookingId)).data.status == "APPROVED"
+            && getAfter(bookingPath(resource.data.activeBookingId)).data.moveOutRequestStatus == "REJECTED"
+            && getAfter(bookingPath(resource.data.activeBookingId)).data.ownerId == request.auth.uid
+          )
+          // Payment verification.
+          || (
+            resource.data.status == "LOCKED"
+            && resource.data.activeBookingId is string
+            && validBedOccupiedAfterPayment(propertyId, roomId, bedId)
+          )
+        )
+      )
+    );
 
           allow delete: if ownsBed(propertyId, roomId, bedId)
             && resource.data.status == "AVAILABLE"
@@ -1303,39 +1306,29 @@ allow update: if
 
 
 allow update: if
-  // Cancellation is a separate operation. The helper itself
-  // verifies the student's identity and all cancellation conditions.
-  (
-    request.resource.data.status == "CANCELLED"
-    && validStudentBookingCancellation(bookingId)
-  )
-
-  // Other student operations cannot be used to bypass cancellation rules.
-  || (
-    request.resource.data.status != "CANCELLED"
-    && activeStudent()
-    && (
-      validStudentPaymentBookingUpdate(bookingId)
-      || validStudentMoveOutRequest()
-      || validStudentExtensionRequest()
-      || validLazyBookingCompletion(bookingId)
-    )
-  )
-
-  // Owner operations are not evaluated for cancellation attempts.
-  || (
-    request.resource.data.status != "CANCELLED"
-    && approvedOwner()
-    && (
-      validOwnerPaymentRejection(bookingId)
-      || validOwnerPaymentVerification(bookingId)
-      || validOwnerBookingDecision(bookingId)
-      || validOwnerMoveOutDecision(bookingId)
-      || validOwnerExtensionDecision(bookingId)
-      || validEarlyVacancyConfirmation(bookingId)
-      || validLazyBookingCompletion(bookingId)
-    )
-  );
+  request.resource.data.status == "CANCELLED"
+  ? validStudentBookingCancellation(bookingId)
+  : (
+      activeStudent()
+      && (
+        validStudentPaymentBookingUpdate(bookingId)
+        || validStudentMoveOutRequest()
+        || validStudentExtensionRequest()
+        || validLazyBookingCompletion(bookingId)
+      )
+      || (
+        approvedOwner()
+        && (
+          validOwnerPaymentRejection(bookingId)
+          || validOwnerPaymentVerification(bookingId)
+          || validOwnerBookingDecision(bookingId)
+          || validOwnerMoveOutDecision(bookingId)
+          || validOwnerExtensionDecision(bookingId)
+          || validEarlyVacancyConfirmation(bookingId)
+          || validLazyBookingCompletion(bookingId)
+        )
+      )
+    );
 
 
   match /paymentAttempts/{attemptId} {

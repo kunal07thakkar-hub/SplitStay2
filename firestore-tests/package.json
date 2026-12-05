@@ -1,0 +1,14 @@
+{
+  "name": "splitstay-firestore-rules-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "test:rules": "firebase emulators:exec --config ../firebase.json --only firestore --project demo-splitstay \"node --test\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.2",
+    "firebase-tools": "^13.29.2"
+  }
+}

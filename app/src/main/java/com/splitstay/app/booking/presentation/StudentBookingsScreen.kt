@@ -438,6 +438,31 @@ private fun StudentBookingCard(
                 booking.ownerDecisionStatus == OwnerDecisionStatus.APPROVED.name &&
                 booking.tokenPaymentStatus == TokenPaymentStatus.PENDING.name
 
+    // Cancellation is permitted before move-in for pending or approved bookings.
+    // A submitted token payment must first be verified or rejected by the owner.
+    val canCancelBooking =
+        booking.status in listOf("PENDING", "APPROVED") &&
+                booking.ownerDecisionStatus in listOf(
+            OwnerDecisionStatus.PENDING.name,
+            OwnerDecisionStatus.APPROVED.name
+        ) &&
+                booking.tokenPaymentStatus in listOf(
+            TokenPaymentStatus.NOT_STARTED.name,
+            TokenPaymentStatus.PENDING.name,
+            TokenPaymentStatus.VERIFIED.name
+        ) &&
+                booking.tokenPaymentAttemptStatus !=
+                TokenPaymentAttemptStatus.SUBMITTED.name &&
+                booking.moveInDateAt?.toDate()
+                    ?.after(java.util.Date()) == true
+
+    val paymentAwaitingVerification =
+        booking.status in listOf("PENDING", "APPROVED") &&
+                booking.tokenPaymentAttemptStatus ==
+                TokenPaymentAttemptStatus.SUBMITTED.name &&
+                booking.moveInDateAt?.toDate()
+                    ?.after(java.util.Date()) == true
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -562,9 +587,7 @@ private fun StudentBookingCard(
                 )
             }
 
-            if (booking.status == "PENDING" &&
-                booking.ownerDecisionStatus == OwnerDecisionStatus.PENDING.name
-            ) {
+            if (canCancelBooking) {
                 Button(
                     onClick = onCancelClick,
                     enabled = !isSubmitting,
@@ -574,6 +597,15 @@ private fun StudentBookingCard(
                         if (isSubmitting) "Please wait..." else "Cancel Booking"
                     )
                 }
+            }
+
+            if (paymentAwaitingVerification) {
+                Text(
+                    "Your token payment is awaiting owner verification. " +
+                            "Ask the owner to verify or reject it before cancelling.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
 
             if (booking.status == "APPROVED") {

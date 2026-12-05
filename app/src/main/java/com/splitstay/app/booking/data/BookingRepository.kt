@@ -1906,6 +1906,7 @@
 
         // ---------------------------------------------------------
 
+
         suspend fun cancelBooking(bookingId: String) {
             val studentUid = verifyStudent()
             val bookingRef = bookingReference(bookingId)
@@ -1924,6 +1925,8 @@
                     booking.getString("ownerDecisionStatus") ?: "PENDING"
                 val tokenPaymentStatus =
                     booking.getString("tokenPaymentStatus") ?: "NOT_STARTED"
+                val tokenPaymentAttemptStatus =
+                    booking.getString("tokenPaymentAttemptStatus") ?: "NONE"
 
                 if (bookingStatus !in listOf(
                         BookingStatus.PENDING.name,
@@ -1947,6 +1950,15 @@
                 ) {
                     throw IllegalStateException(
                         "This booking cannot be cancelled in its current payment state."
+                    )
+                }
+
+                // A submitted payment must be verified or rejected by the owner
+                // before the student can cancel the booking.
+                if (tokenPaymentAttemptStatus == "SUBMITTED") {
+                    throw IllegalStateException(
+                        "Your token payment is awaiting owner verification. " +
+                                "Please ask the owner to verify or reject it before cancelling."
                     )
                 }
 
@@ -2031,5 +2043,6 @@
                 true
             }.await()
         }
+
 
     }
