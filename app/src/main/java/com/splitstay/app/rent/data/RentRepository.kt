@@ -337,6 +337,7 @@ class RentRepository(
                                 "status" to if (initialBalance <= 0.009) RentCycleStatus.PAID else RentCycleStatus.DUE,
                                 "adjustmentReason" to "",
                                 "lastPaymentAttemptId" to "",
+                                "pendingPaymentAttemptId" to "",
                                 "createdAt" to now,
                                 "updatedAt" to now
                             )
@@ -469,20 +470,7 @@ class RentRepository(
 
         val bookingReference = bookingRef(bookingId)
         val rentReference = cycleRef(bookingId, cycleId)
-        // The UTR itself is the attempt document ID, preventing the same
-        // reference from being submitted twice for one rent cycle.
-        val cycleAttempts = attemptsRef(bookingId, cycleId)
-        val studentAttempts = cycleAttempts
-            .whereEqualTo("studentId", studentUid)
-            .get()
-            .await()
-        if (studentAttempts.documents.any {
-                it.getString("status") == RentPaymentStatus.SUBMITTED
-            }
-        ) {
-            throw IllegalStateException("A rent payment is already awaiting owner verification.")
-        }
-        val attemptReference = cycleAttempts.document(cleanUtr.uppercase())
+        val attemptReference = attemptsRef(bookingId, cycleId).document(cleanUtr.uppercase())
 
         firestore.runTransaction { transaction ->
             val booking = transaction.get(bookingReference)
@@ -499,13 +487,31 @@ class RentRepository(
             ) {
                 throw IllegalStateException("This rent record does not belong to you.")
             }
+            if (booking.getString("status") !in listOf("APPROVED", "COMPLETED") ||
+                booking.getString("tokenPaymentStatus") != "VERIFIED"
+            ) {
+                throw IllegalStateException("Rent payment is unavailable for this booking.")
+            }
+            val pendingAttemptId = cycle.getString("pendingPaymentAttemptId").orEmpty()
+            if (pendingAttemptId.isNotBlank()) {
+                throw IllegalStateException("A rent payment is already awaiting owner verification.")
+            }
             val balance = number(cycle, "balance")
-            if (balance <= 0.009) throw IllegalStateException("This rent cycle is already paid.")
+            if (cycle.getString("status") in listOf("VOIDED", "CREDIT") || balance <= 0.009) {
+                throw IllegalStateException("This rent cycle is not accepting payments.")
+            }
             if (amount > balance + 0.009) {
                 throw IllegalStateException("Payment cannot be greater than the outstanding balance.")
             }
 
             val now = Timestamp.now()
+            transaction.update(
+                rentReference,
+                mapOf(
+                    "pendingPaymentAttemptId" to attemptReference.id,
+                    "updatedAt" to now
+                )
+            )
             transaction.set(
                 attemptReference,
                 mapOf(
@@ -552,6 +558,10 @@ class RentRepository(
             if (attempt.getString("status") != RentPaymentStatus.SUBMITTED) {
                 throw IllegalStateException("This payment has already been reviewed.")
             }
+            val pendingAttemptId = cycle.getString("pendingPaymentAttemptId").orEmpty()
+            if (pendingAttemptId.isNotBlank() && pendingAttemptId != attemptId) {
+                throw IllegalStateException("A different payment is currently awaiting verification.")
+            }
 
             val amount = number(attempt, "amount")
             val oldPaid = number(cycle, "amountPaid")
@@ -576,6 +586,7 @@ class RentRepository(
                     "balance" to newBalance,
                     "status" to newStatus,
                     "lastPaymentAttemptId" to attemptId,
+                    "pendingPaymentAttemptId" to "",
                     "updatedAt" to now
                 )
             )
@@ -622,12 +633,24 @@ class RentRepository(
             if (attempt.getString("status") != RentPaymentStatus.SUBMITTED) {
                 throw IllegalStateException("This payment has already been reviewed.")
             }
+            val pendingAttemptId = cycle.getString("pendingPaymentAttemptId").orEmpty()
+            if (pendingAttemptId.isNotBlank() && pendingAttemptId != attemptId) {
+                throw IllegalStateException("A different payment is currently awaiting verification.")
+            }
 
+            val now = Timestamp.now()
+            transaction.update(
+                rentReference,
+                mapOf(
+                    "pendingPaymentAttemptId" to "",
+                    "updatedAt" to now
+                )
+            )
             transaction.update(
                 attemptReference,
                 mapOf(
                     "status" to RentPaymentStatus.REJECTED,
-                    "verifiedAt" to Timestamp.now(),
+                    "verifiedAt" to now,
                     "verifiedBy" to ownerUid,
                     "rejectionReason" to cleanReason
                 )

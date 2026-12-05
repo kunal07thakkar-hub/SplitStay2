@@ -582,6 +582,7 @@ service cloud.firestore {
         && before.actualVacatedDate == ""
         && after.status == "COMPLETED"
         && validDateString(after.actualVacatedDate)
+        && after.actualVacatedDate >= before.moveInDate
         && (
           before.approvedMoveOutDate == ""
           || after.actualVacatedDate <= before.approvedMoveOutDate
@@ -1499,25 +1500,31 @@ allow update: if
     request.resource.data.status == "CANCELLED"
     ? validStudentBookingCancellation(bookingId)
     : (
-        activeStudent()
-        && (
-          validStudentPaymentBookingUpdate(bookingId)
-          || validStudentMoveOutRequest()
-          || validStudentExtensionRequest()
-          || validLazyBookingCompletion(bookingId)
-        )
-        || (
-          approvedOwner()
-          && (
-            validOwnerPaymentRejection(bookingId)
-            || validOwnerPaymentVerification(bookingId)
-            || validOwnerBookingDecision(bookingId)
-            || validOwnerMoveOutDecision(bookingId)
-            || validOwnerExtensionDecision(bookingId)
-            || validEarlyVacancyConfirmation(bookingId)
-            || validLazyBookingCompletion(bookingId)
+        request.resource.data.status == "COMPLETED"
+        ? (
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(["actualVacatedDate"])
+            ? validEarlyVacancyConfirmation(bookingId)
+            : validLazyBookingCompletion(bookingId)
           )
-        )
+        : (
+            activeStudent()
+            && (
+              validStudentPaymentBookingUpdate(bookingId)
+              || validStudentMoveOutRequest()
+              || validStudentExtensionRequest()
+            )
+            || (
+              approvedOwner()
+              && (
+                validOwnerPaymentRejection(bookingId)
+                || validOwnerPaymentVerification(bookingId)
+                || validOwnerBookingDecision(bookingId)
+                || validOwnerMoveOutDecision(bookingId)
+                || validOwnerExtensionDecision(bookingId)
+              )
+            )
+          )
       )
   );
 
@@ -1564,7 +1571,7 @@ allow update: if
             "propertyId", "propertyName", "month", "periodStart",
             "periodEnd", "dueDate", "graceEndDate", "monthlyRent",
             "amountDue", "tokenCreditApplied", "amountPaid", "balance", "creditAmount", "status",
-            "adjustmentReason", "lastPaymentAttemptId", "createdAt", "updatedAt"
+            "adjustmentReason", "lastPaymentAttemptId", "pendingPaymentAttemptId", "createdAt", "updatedAt"
           ])
           && request.resource.data.keys().hasOnly([
             "bookingId", "studentId", "studentName", "ownerId",
@@ -1607,6 +1614,7 @@ allow update: if
             || (request.resource.data.balance > 0.009 && request.resource.data.status == "DUE"))
           && request.resource.data.adjustmentReason == ""
           && request.resource.data.lastPaymentAttemptId == ""
+          && request.resource.data.pendingPaymentAttemptId == ""
           && request.resource.data.createdAt is timestamp
           && request.resource.data.updatedAt is timestamp;
 
@@ -1621,8 +1629,13 @@ allow update: if
             && resource.data.ownerId == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               "amountPaid", "balance", "status",
-              "lastPaymentAttemptId", "updatedAt"
+              "lastPaymentAttemptId", "pendingPaymentAttemptId", "updatedAt"
             ])
+            && request.resource.data.pendingPaymentAttemptId == ""
+            && (
+              resource.data.get("pendingPaymentAttemptId", "") == ""
+              || resource.data.get("pendingPaymentAttemptId", "") == attemptId
+            )
             && attemptId is string
             && attemptId.size() > 0
             && existsAfter(attemptRef)
@@ -1760,7 +1773,58 @@ allow update: if
             && after.updatedAt is timestamp;
         }
 
+        function validStudentRentAttemptLockUpdate() {
+          let attemptId = request.resource.data.pendingPaymentAttemptId;
+          let attemptRef = rentAttemptPath(attemptId);
+          return activeStudent()
+            && resource.data.studentId == request.auth.uid
+            && resource.data.get("pendingPaymentAttemptId", "") == ""
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "pendingPaymentAttemptId", "updatedAt"
+            ])
+            && attemptId is string
+            && attemptId.size() > 0
+            && request.resource.data.updatedAt is timestamp
+            && existsAfter(attemptRef)
+            && getAfter(attemptRef).data.status == "SUBMITTED"
+            && getAfter(attemptRef).data.attemptId == attemptId
+            && getAfter(attemptRef).data.bookingId == bookingId
+            && getAfter(attemptRef).data.cycleId == cycleId
+            && getAfter(attemptRef).data.studentId == request.auth.uid
+            && getAfter(attemptRef).data.ownerId == resource.data.ownerId;
+        }
+
+        function validOwnerLegacyAttemptMarkerRelease() {
+          return approvedOwner()
+            && resource.data.ownerId == request.auth.uid
+            && resource.data.get("pendingPaymentAttemptId", "") == ""
+            && request.resource.data.pendingPaymentAttemptId == ""
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "pendingPaymentAttemptId", "updatedAt"
+            ])
+            && request.resource.data.updatedAt is timestamp;
+        }
+
+        function validOwnerRejectedAttemptRelease() {
+          let attemptId = resource.data.get("pendingPaymentAttemptId", "");
+          let attemptRef = rentAttemptPath(attemptId);
+          return approvedOwner()
+            && resource.data.ownerId == request.auth.uid
+            && attemptId is string
+            && attemptId.size() > 0
+            && request.resource.data.pendingPaymentAttemptId == ""
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "pendingPaymentAttemptId", "updatedAt"
+            ])
+            && request.resource.data.updatedAt is timestamp
+            && existsAfter(attemptRef)
+            && getAfter(attemptRef).data.status == "REJECTED";
+        }
+
         allow update: if validRentPaymentCycleUpdate()
+          || validStudentRentAttemptLockUpdate()
+          || validOwnerLegacyAttemptMarkerRelease()
+          || validOwnerRejectedAttemptRelease()
           || validRentCycleAdjustment()
           || validCancelledBookingRentAdjustment();
 
@@ -1784,6 +1848,7 @@ allow update: if
             && get(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.studentId == request.auth.uid
             && get(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.ownerId
               == get(bookingPath(bookingId)).data.ownerId
+            && getAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.pendingPaymentAttemptId == attemptId
             && request.resource.data.keys().hasAll([
               "attemptId", "bookingId", "cycleId", "studentId",
               "ownerId", "amount", "utr", "status", "submittedAt",
@@ -1828,6 +1893,7 @@ allow update: if
                 && get(bookingPath(bookingId)).data.tokenPaymentStatus == "VERIFIED"
                 && existsAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId))
                 && getAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.lastPaymentAttemptId == attemptId
+                && getAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.pendingPaymentAttemptId == ""
               )
               ||
               (
@@ -1835,6 +1901,8 @@ allow update: if
                 && request.resource.data.rejectionReason is string
                 && request.resource.data.rejectionReason.size() > 0
                 && request.resource.data.rejectionReason.size() <= 300
+                && existsAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId))
+                && getAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.pendingPaymentAttemptId == ""
               )
             );
 

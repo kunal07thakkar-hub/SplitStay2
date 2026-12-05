@@ -17,6 +17,7 @@ import {
 
 import {
     doc,
+    collection,
     setDoc,
     getDoc,
     getDocs,
@@ -35,6 +36,7 @@ const PROJECT_ID = "demo-splitstay";
 const STUDENT_ID = "student-1";
 const OTHER_STUDENT_ID = "student-2";
 const OWNER_ID = "owner-1";
+const ADMIN_ID = "admin-1";
 
 const BOOKING_ID = "booking-1";
 const PROPERTY_ID = "property-1";
@@ -66,7 +68,15 @@ function studentContext(uid = STUDENT_ID) {
 
 function ownerContext() {
     return testEnv.authenticatedContext(OWNER_ID, {
-        email_verified: true
+        email_verified: true,
+        email: "owner@example.com"
+    });
+}
+
+function adminContext() {
+    return testEnv.authenticatedContext(ADMIN_ID, {
+        email_verified: true,
+        email: "admin@example.com"
     });
 }
 
@@ -171,6 +181,7 @@ async function seedScenario({
                     : null,
 
             moveInDateAt,
+            moveInDate: moveInDateAt.toDate().toISOString().slice(0, 10),
             updatedAt: Timestamp.now(),
 
             actualVacatedDate: "",
@@ -561,6 +572,157 @@ describe("SplitStay owner KYC workflow security", () => {
 
 
 
+
+describe("SplitStay owner KYC application workflow", () => {
+    const applicationPath = `ownerApplications/${OWNER_ID}`;
+
+    async function seedKycAccounts() {
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            const db = context.firestore();
+            await setDoc(doc(db, `users/${OWNER_ID}`), {
+                uid: OWNER_ID,
+                email: "owner@example.com",
+                fullName: "Owner One",
+                phoneNumber: "+919876543210",
+                role: "OWNER",
+                accountStatus: "PENDING_KYC",
+                propertyName: "Example PG"
+            });
+            await setDoc(doc(db, `users/${STUDENT_ID}`), {
+                uid: STUDENT_ID,
+                role: "STUDENT",
+                accountStatus: "ACTIVE"
+            });
+            await setDoc(doc(db, `users/${ADMIN_ID}`), {
+                uid: ADMIN_ID,
+                email: "admin@example.com",
+                fullName: "Admin",
+                phoneNumber: "",
+                role: "ADMIN",
+                accountStatus: "ACTIVE"
+            });
+        });
+    }
+
+    function validApplication() {
+        return {
+            ownerId: OWNER_ID,
+            ownerName: "Owner One",
+            email: "owner@example.com",
+            phoneNumber: "+919876543210",
+            propertyName: "Example PG",
+            propertyType: "PG",
+            propertyAddress: "123 Main Street, Ahmedabad",
+            city: "Ahmedabad",
+            pincode: "380001",
+            identityType: "PAN Card",
+            identityDocumentSelected: true,
+            propertyPhotoCount: 2,
+            status: "PENDING_REVIEW",
+            rejectionReason: "",
+            submittedAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+        };
+    }
+
+    async function submitAsOwner() {
+        const db = ownerContext().firestore();
+        const batch = writeBatch(db);
+        batch.set(doc(db, applicationPath), validApplication());
+        batch.update(doc(db, `users/${OWNER_ID}`), {
+            accountStatus: "PENDING_APPROVAL"
+        });
+        await assertSucceeds(batch.commit());
+    }
+
+    it("allows an owner to submit metadata and move to pending approval atomically", async () => {
+        await seedKycAccounts();
+        await submitAsOwner();
+        const db = ownerContext().firestore();
+        const application = await assertSucceeds(getDoc(doc(db, applicationPath)));
+        assert.equal(application.data().status, "PENDING_REVIEW");
+        const profile = await assertSucceeds(getDoc(doc(db, `users/${OWNER_ID}`)));
+        assert.equal(profile.data().accountStatus, "PENDING_APPROVAL");
+    });
+
+    it("denies an owner from approving their own KYC application", async () => {
+        await seedKycAccounts();
+        await submitAsOwner();
+        const db = ownerContext().firestore();
+        await assertFails(updateDoc(doc(db, applicationPath), {
+            status: "APPROVED",
+            rejectionReason: "",
+            reviewedAt: serverTimestamp(),
+            reviewedBy: OWNER_ID,
+            updatedAt: serverTimestamp()
+        }));
+    });
+
+    it("allows only an admin to list pending owner applications", async () => {
+        await seedKycAccounts();
+        await submitAsOwner();
+        const adminDb = adminContext().firestore();
+        const result = await assertSucceeds(getDocs(query(
+            collection(adminDb, "ownerApplications"),
+            where("status", "==", "PENDING_REVIEW")
+        )));
+        assert.equal(result.size, 1);
+
+        const studentDb = studentContext().firestore();
+        await assertFails(getDocs(query(
+            collection(studentDb, "ownerApplications"),
+            where("status", "==", "PENDING_REVIEW")
+        )));
+    });
+
+    it("allows an admin to approve an owner and update the profile atomically", async () => {
+        await seedKycAccounts();
+        await submitAsOwner();
+        const db = adminContext().firestore();
+        const batch = writeBatch(db);
+        batch.update(doc(db, applicationPath), {
+            status: "APPROVED",
+            rejectionReason: "",
+            reviewedAt: serverTimestamp(),
+            reviewedBy: ADMIN_ID,
+            updatedAt: serverTimestamp()
+        });
+        batch.update(doc(db, `users/${OWNER_ID}`), {
+            accountStatus: "APPROVED"
+        });
+        await assertSucceeds(batch.commit());
+    });
+
+    it("allows an admin to reject an owner with a reason and update the profile atomically", async () => {
+        await seedKycAccounts();
+        await submitAsOwner();
+        const db = adminContext().firestore();
+        const batch = writeBatch(db);
+        batch.update(doc(db, applicationPath), {
+            status: "REJECTED",
+            rejectionReason: "Please provide a clearer property address.",
+            reviewedAt: serverTimestamp(),
+            reviewedBy: ADMIN_ID,
+            updatedAt: serverTimestamp()
+        });
+        batch.update(doc(db, `users/${OWNER_ID}`), {
+            accountStatus: "REJECTED"
+        });
+        await assertSucceeds(batch.commit());
+    });
+
+    it("denies an owner from reading another owner's application", async () => {
+        await seedKycAccounts();
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await setDoc(doc(context.firestore(), "ownerApplications/owner-2"), {
+                ownerId: "owner-2",
+                status: "PENDING_REVIEW"
+            });
+        });
+        await assertFails(getDoc(doc(ownerContext().firestore(), "ownerApplications/owner-2")));
+    });
+});
+
 describe("SplitStay transactional room bed counters", () => {
     const roomDocumentPath = `properties/${PROPERTY_ID}/rooms/${ROOM_ID}`;
     const roomBedsPath = `${roomDocumentPath}/beds`;
@@ -736,12 +898,18 @@ describe("SplitStay rent-cycle collection-group access", () => {
                 studentId: STUDENT_ID,
                 ownerId: OWNER_ID,
                 month: "2026-12",
+                periodStart: "2026-12-01",
+                periodEnd: "2026-12-31",
+                dueDate: "2026-12-01",
+                graceEndDate: "2026-12-05",
+                monthlyRent: 10000,
                 amountDue: 10000,
                 tokenCreditApplied: 0,
                 amountPaid: 0,
                 balance: 10000,
                 creditAmount: 0,
                 status: "DUE",
+                adjustmentReason: "",
                 lastPaymentAttemptId: "",
                 updatedAt: Timestamp.now()
             });
@@ -934,10 +1102,112 @@ describe("SplitStay rent-cycle collection-group access", () => {
         }));
     });
 
+    it("preserves verified rent and records overpayment as credit after move-out adjustment", async () => {
+        await seedRentCycle();
+        const db = ownerContext().firestore();
+        const cycleRef = doc(db, cyclePath);
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await updateDoc(doc(context.firestore(), cyclePath), {
+                amountPaid: 5000,
+                balance: 5000
+            });
+        });
+
+        await assertSucceeds(updateDoc(cycleRef, {
+            periodStart: "2026-12-01",
+            periodEnd: "2026-12-10",
+            dueDate: "2026-12-01",
+            graceEndDate: "2026-12-05",
+            amountDue: 4000,
+            tokenCreditApplied: 1000,
+            balance: 0,
+            creditAmount: 2000,
+            status: "CREDIT",
+            adjustmentReason: "MOVE_OUT_OR_EXTENSION_RECALCULATION",
+            updatedAt: Timestamp.now()
+        }));
+        const adjusted = await getDoc(cycleRef);
+        assert.equal(adjusted.data().amountPaid, 5000);
+        assert.equal(adjusted.data().creditAmount, 2000);
+        assert.equal(adjusted.data().balance, 0);
+    });
+
+    it("denies an owner from changing rent without the required adjustment reason", async () => {
+        await seedRentCycle();
+        const db = ownerContext().firestore();
+        await assertFails(updateDoc(doc(db, cyclePath), {
+            amountDue: 9000,
+            balance: 9000,
+            adjustmentReason: "MANUAL_EDIT",
+            updatedAt: Timestamp.now()
+        }));
+    });
+
     it("denies another student from reading a rent cycle", async () => {
         await seedRentCycle();
         const db = studentContext(OTHER_STUDENT_ID).firestore();
         await assertFails(getDoc(doc(db, cyclePath)));
+    });
+});
+
+describe("SplitStay actual vacancy date security", () => {
+    async function seedOccupiedBooking(moveInDateAt) {
+        await seedScenario({
+            bookingStatus: "APPROVED",
+            tokenPaymentStatus: "VERIFIED",
+            bedStatus: "OCCUPIED",
+            moveInDateAt
+        });
+    }
+
+    it("denies an owner from confirming vacancy before the move-in date", async () => {
+        const moveInAt = futureDate(10);
+        await seedOccupiedBooking(moveInAt);
+        const db = ownerContext().firestore();
+        const batch = writeBatch(db);
+        const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+        const todayAt = Timestamp.now();
+        const today = new Date().toISOString().slice(0, 10);
+        batch.update(doc(db, bookingPath), {
+            actualVacatedDate: yesterday,
+            earlyVacancyConfirmedAt: todayAt,
+            bedAvailableFrom: today,
+            bedAvailableAt: todayAt,
+            status: "COMPLETED",
+            updatedAt: todayAt
+        });
+        batch.update(doc(db, bedPath), {
+            expectedAvailableDate: today,
+            expectedAvailableAt: todayAt,
+            updatedAt: todayAt
+        });
+        await assertFails(batch.commit());
+    });
+
+    it("allows an owner to confirm a vacancy on or after move-in", async () => {
+        const moveInAt = pastDate();
+        await seedOccupiedBooking(moveInAt);
+        const db = ownerContext().firestore();
+        const vacatedDate = moveInAt.toDate().toISOString().slice(0, 10);
+        const availableAt = Timestamp.fromDate(
+            new Date(moveInAt.toDate().getTime() + 24 * 60 * 60 * 1000)
+        );
+        const availableDate = availableAt.toDate().toISOString().slice(0, 10);
+        const batch = writeBatch(db);
+        batch.update(doc(db, bookingPath), {
+            actualVacatedDate: vacatedDate,
+            earlyVacancyConfirmedAt: Timestamp.now(),
+            bedAvailableFrom: availableDate,
+            bedAvailableAt: availableAt,
+            status: "COMPLETED",
+            updatedAt: Timestamp.now()
+        });
+        batch.update(doc(db, bedPath), {
+            expectedAvailableDate: availableDate,
+            expectedAvailableAt: availableAt,
+            updatedAt: Timestamp.now()
+        });
+        await assertSucceeds(batch.commit());
     });
 });
 

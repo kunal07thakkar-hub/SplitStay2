@@ -1716,6 +1716,16 @@
                     )
                 }
 
+                val moveInDate = parseDate(
+                    booking.getString("moveInDate").orEmpty(),
+                    "saved move-in date"
+                )
+                if (vacatedDate.isBefore(moveInDate)) {
+                    throw IllegalStateException(
+                        "The vacancy date cannot be earlier than the booking move-in date."
+                    )
+                }
+
                 val approvedMoveOutDate =
                     booking.getString("approvedMoveOutDate").orEmpty()
 
