@@ -623,11 +623,22 @@ class BookingViewModel(
     // ---------------------------------------------------------
 
     fun cancelBooking(bookingId: String) {
-        submit(
-            fallback = "Unable to cancel booking.",
-            success = "Booking cancelled. The bed is available again."
-        ) {
-            repository.cancelBooking(bookingId)
+        if (_uiState.value.isSubmitting) return
+
+        viewModelScope.launch {
+            startSubmission()
+            try {
+                val bedReleaseCompleted = repository.cancelBooking(bookingId)
+                submissionSuccess(
+                    if (bedReleaseCompleted) {
+                        "Booking cancelled. Bed release completed."
+                    } else {
+                        "Booking cancelled. Bed release is pending and will be retried when you reopen My Bookings."
+                    }
+                )
+            } catch (e: Exception) {
+                submissionFailure(e, "Unable to cancel booking.")
+            }
         }
     }
 

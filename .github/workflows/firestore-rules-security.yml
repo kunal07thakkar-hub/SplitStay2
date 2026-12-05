@@ -1,0 +1,62 @@
+name: Firestore Rules Security Tests
+
+on:
+  push:
+    branches:
+      - "fix/**"
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "firestore.rules"
+      - "firestore-tests/**"
+      - "firebase.json"
+      - ".github/workflows/firestore-rules-security.yml"
+
+jobs:
+  firestore-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: firestore-tests/package.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install test dependencies
+        working-directory: firestore-tests
+        run: npm install --no-audit --no-fund
+
+      - name: Run Firestore rules tests and inspect evaluator diagnostics
+        working-directory: firestore-tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run test:rules 2>&1 | tee firestore-rules-emulator.log
+
+          # The Firestore Emulator can label an ordinary false authorization
+          # predicate as a generic "evaluation error ... false for ...".
+          # This is a known diagnostic ambiguity (firebase-tools #11283).
+          # Do not treat that generic wording alone as proof of a Rules fault.
+          #
+          # Fail only when the emulator reports a concrete evaluator cause.
+          if grep -Eiq \
+            "Null value error|Property .* is undefined|maximum call depth|maximum expression count|maximum number of document access calls|Function not found error|Unsupported operation error" \
+            firestore-rules-emulator.log; then
+            echo "::error::Firestore Rules emitted a concrete evaluation error."
+            exit 1
+          fi
+
+          if grep -Eiq "evaluation error at L[0-9]+:[0-9]+ for" firestore-rules-emulator.log; then
+            echo "::warning::Firestore Emulator emitted generic evaluation diagnostics. Review the expected-denial assertions and document-state checks; generic diagnostics alone are inconclusive."
+          fi

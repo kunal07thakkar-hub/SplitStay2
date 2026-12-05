@@ -1,4 +1,3 @@
-
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -19,6 +18,7 @@ import {
 import {
     doc,
     setDoc,
+    getDoc,
     writeBatch,
     serverTimestamp,
     Timestamp,
@@ -75,6 +75,25 @@ function pastDate() {
     return Timestamp.fromDate(
         new Date(Date.now() - 60 * 1000)
     );
+}
+
+async function seedBed(
+    context,
+    status = "LOCKED",
+    activeBookingId = BOOKING_ID
+) {
+    const db = context.firestore();
+    await setDoc(doc(db, bedPath), {
+        ownerUid: OWNER_ID,
+        status,
+        activeBookingId,
+        ...(status === "LOCKED"
+            ? { lockedByStudentId: STUDENT_ID }
+            : {}),
+        expectedAvailableDate: "",
+        expectedAvailableAt: null,
+        updatedAt: Timestamp.now()
+    });
 }
 
 async function seedScenario({
@@ -185,14 +204,21 @@ async function seedScenario({
     });
 }
 
-async function cancelBooking(context) {
-    const db = context.firestore();
+async function studentBookingOnlyCancellation(uid = STUDENT_ID) {
+    const db = studentContext(uid).firestore();
     const batch = writeBatch(db);
 
     batch.update(doc(db, bookingPath), {
         status: "CANCELLED",
         updatedAt: serverTimestamp()
     });
+
+    await batch.commit();
+}
+
+async function studentBedOnlyRelease(uid = STUDENT_ID) {
+    const db = studentContext(uid).firestore();
+    const batch = writeBatch(db);
 
     batch.update(doc(db, bedPath), {
         status: "AVAILABLE",
@@ -206,32 +232,27 @@ async function cancelBooking(context) {
     await batch.commit();
 }
 
-async function studentBookingOnlyCancellation() {
-    const db = studentContext().firestore();
-    const batch = writeBatch(db);
+async function readBookingAndBed() {
+    let result;
 
-    batch.update(doc(db, bookingPath), {
-        status: "CANCELLED",
-        updatedAt: serverTimestamp()
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+        const db = context.firestore();
+        const [bookingSnapshot, bedSnapshot] = await Promise.all([
+            getDoc(doc(db, bookingPath)),
+            getDoc(doc(db, bedPath))
+        ]);
+
+        result = {
+            booking: bookingSnapshot.exists()
+                ? bookingSnapshot.data()
+                : null,
+            bed: bedSnapshot.exists()
+                ? bedSnapshot.data()
+                : null
+        };
     });
 
-    await batch.commit();
-}
-
-async function studentBedOnlyRelease() {
-    const db = studentContext().firestore();
-    const batch = writeBatch(db);
-
-    batch.update(doc(db, bedPath), {
-        status: "AVAILABLE",
-        activeBookingId: deleteField(),
-        lockedByStudentId: deleteField(),
-        expectedAvailableDate: "",
-        expectedAvailableAt: null,
-        updatedAt: serverTimestamp()
-    });
-
-    await batch.commit();
+    return result;
 }
 
 async function ownerVerifiesTokenPayment() {
@@ -306,38 +327,339 @@ after(async () => {
     await testEnv.cleanup();
 });
 
-describe("SplitStay booking cancellation security", () => {
-    it("denies cancellation while token payment is submitted", async () => {
-        await seedScenario({
-            attemptStatus: "SUBMITTED",
-            tokenPaymentStatus: "PENDING"
+
+describe("SplitStay account registration security", () => {
+    it("allows an owner to create a pending-KYC profile and public profile", async () => {
+        const email = "owner-registration@example.com";
+        const db = testEnv.authenticatedContext("new-owner", {
+            email,
+            email_verified: true
+        }).firestore();
+
+        const batch = writeBatch(db);
+        batch.set(doc(db, "users/new-owner"), {
+            uid: "new-owner",
+            email,
+            fullName: "New Owner",
+            phoneNumber: "9999999999",
+            role: "OWNER",
+            accountStatus: "PENDING_KYC",
+            propertyName: "Example PG"
+        });
+        batch.set(doc(db, "publicProfiles/new-owner"), {
+            uid: "new-owner",
+            fullName: "New Owner",
+            role: "OWNER"
         });
 
-        await assertFails(
-            cancelBooking(studentContext())
-        );
+        await assertSucceeds(batch.commit());
     });
 
-    it("diagnostic: isolates the booking update rule", async () => {
-        await seedScenario({
-            attemptStatus: "SUBMITTED",
-            tokenPaymentStatus: "PENDING"
-        });
+    it("denies an owner from self-assigning approved status during registration", async () => {
+        const email = "self-approved@example.com";
+        const db = testEnv.authenticatedContext("self-approved-owner", {
+            email,
+            email_verified: true
+        }).firestore();
 
-        await assertFails(
-            studentBookingOnlyCancellation()
-        );
+        await assertFails(setDoc(doc(db, "users/self-approved-owner"), {
+            uid: "self-approved-owner",
+            email,
+            fullName: "Unapproved Owner",
+            phoneNumber: "9999999999",
+            role: "OWNER",
+            accountStatus: "APPROVED",
+            propertyName: ""
+        }));
     });
 
-    it("diagnostic: isolates the bed update rule", async () => {
+    it("allows a student to register only with active status", async () => {
+        const email = "new-student@example.com";
+        const db = testEnv.authenticatedContext("new-student", {
+            email,
+            email_verified: true
+        }).firestore();
+
+        await assertSucceeds(setDoc(doc(db, "users/new-student"), {
+            uid: "new-student",
+            email,
+            fullName: "New Student",
+            phoneNumber: "9999999999",
+            role: "STUDENT",
+            accountStatus: "ACTIVE",
+            propertyName: ""
+        }));
+    });
+
+    it("denies a student from registering with owner-pending status", async () => {
+        const email = "invalid-student@example.com";
+        const db = testEnv.authenticatedContext("invalid-student", {
+            email,
+            email_verified: true
+        }).firestore();
+
+        await assertFails(setDoc(doc(db, "users/invalid-student"), {
+            uid: "invalid-student",
+            email,
+            fullName: "Invalid Student",
+            phoneNumber: "9999999999",
+            role: "STUDENT",
+            accountStatus: "PENDING_KYC",
+            propertyName: ""
+        }));
+    });
+});
+
+
+describe("SplitStay owner KYC workflow security", () => {
+    const ownerUid = "kyc-owner";
+    const adminUid = "kyc-admin";
+    const ownerApplicationPath = `ownerApplications/${ownerUid}`;
+
+    async function seedOwner(status = "PENDING_KYC") {
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await setDoc(doc(context.firestore(), `users/${ownerUid}`), {
+                uid: ownerUid,
+                email: "owner@example.com",
+                fullName: "KYC Owner",
+                phoneNumber: "+919999999999",
+                role: "OWNER",
+                accountStatus: status,
+                propertyName: "Sunrise PG"
+            });
+        });
+    }
+
+    function validApplication() {
+        return {
+            ownerId: ownerUid,
+            ownerName: "KYC Owner",
+            email: "owner@example.com",
+            phoneNumber: "+919999999999",
+            propertyName: "Sunrise PG",
+            propertyType: "PG",
+            propertyAddress: "12 Example Road, Ahmedabad",
+            city: "Ahmedabad",
+            pincode: "380001",
+            identityType: "PAN Card",
+            identityDocumentSelected: true,
+            propertyPhotoCount: 3,
+            status: "PENDING_REVIEW",
+            rejectionReason: "",
+            submittedAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+        };
+    }
+
+    it("allows owner submission and pending status as one atomic batch", async () => {
+        await seedOwner();
+        const db = studentContext(ownerUid).firestore();
+        const batch = writeBatch(db);
+        batch.set(doc(db, ownerApplicationPath), validApplication());
+        batch.update(doc(db, `users/${ownerUid}`), {
+            accountStatus: "PENDING_APPROVAL"
+        });
+        await assertSucceeds(batch.commit());
+    });
+
+    it("denies an owner from approving their own account", async () => {
+        await seedOwner();
+        const db = studentContext(ownerUid).firestore();
+        await assertFails(setDoc(doc(db, `admins/${ownerUid}`), {
+            enabled: true
+        }));
+        await assertFails(writeBatch(db).commit().catch(() => Promise.reject()));
+    });
+
+    it("denies an owner from changing to pending approval without an application", async () => {
+        await seedOwner();
+        const db = studentContext(ownerUid).firestore();
+        const batch = writeBatch(db);
+        batch.update(doc(db, `users/${ownerUid}`), {
+            accountStatus: "PENDING_APPROVAL"
+        });
+        await assertFails(batch.commit());
+    });
+
+    it("allows an enabled admin to approve an application and owner together", async () => {
+        await seedOwner("PENDING_APPROVAL");
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            const db = context.firestore();
+            await setDoc(doc(db, `admins/${adminUid}`), { enabled: true });
+            await setDoc(doc(db, ownerApplicationPath), {
+                ...validApplication(),
+                status: "PENDING_REVIEW",
+                submittedAt: Timestamp.now(),
+                updatedAt: Timestamp.now()
+            });
+        });
+        const db = testEnv.authenticatedContext(adminUid, {
+            email_verified: true
+        }).firestore();
+        const batch = writeBatch(db);
+        batch.update(doc(db, ownerApplicationPath), {
+            status: "APPROVED",
+            rejectionReason: "",
+            reviewedAt: serverTimestamp(),
+            reviewedBy: adminUid,
+            updatedAt: serverTimestamp()
+        });
+        batch.update(doc(db, `users/${ownerUid}`), {
+            accountStatus: "APPROVED"
+        });
+        await assertSucceeds(batch.commit());
+    });
+
+    it("denies an unregistered user from reviewing owner applications", async () => {
+        await seedOwner("PENDING_APPROVAL");
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await setDoc(doc(context.firestore(), ownerApplicationPath), {
+                ...validApplication(),
+                status: "PENDING_REVIEW",
+                submittedAt: Timestamp.now(),
+                updatedAt: Timestamp.now()
+            });
+        });
+        const db = studentContext(OTHER_STUDENT_ID).firestore();
+        const batch = writeBatch(db);
+        batch.update(doc(db, ownerApplicationPath), {
+            status: "APPROVED",
+            rejectionReason: "",
+            reviewedAt: serverTimestamp(),
+            reviewedBy: OTHER_STUDENT_ID,
+            updatedAt: serverTimestamp()
+        });
+        await assertFails(batch.commit());
+    });
+});
+
+describe("SplitStay two-step booking cancellation security", () => {
+    it("denies booking cancellation while token payment is submitted", async () => {
         await seedScenario({
             attemptStatus: "SUBMITTED",
             tokenPaymentStatus: "PENDING"
         });
 
+        await assertFails(studentBookingOnlyCancellation());
+    });
+
+    it("allows booking cancellation after token rejection without releasing the bed yet", async () => {
+        await seedScenario({
+            attemptStatus: "REJECTED",
+            tokenPaymentStatus: "PENDING",
+            retryCount: 1
+        });
+
+        await assertSucceeds(studentBookingOnlyCancellation());
+
+        const { booking, bed } = await readBookingAndBed();
+        assert.equal(booking.status, "CANCELLED");
+        assert.equal(bed.status, "LOCKED");
+        assert.equal(bed.activeBookingId, BOOKING_ID);
+    });
+
+    it("allows bed release as a separate operation after cancellation", async () => {
+        await seedScenario({
+            attemptStatus: "REJECTED",
+            tokenPaymentStatus: "PENDING",
+            retryCount: 1
+        });
+
+        await assertSucceeds(studentBookingOnlyCancellation());
+        await assertSucceeds(studentBedOnlyRelease());
+
+        const { booking, bed } = await readBookingAndBed();
+        assert.equal(booking.status, "CANCELLED");
+        assert.equal(bed.status, "AVAILABLE");
+        assert.equal("activeBookingId" in bed, false);
+        assert.equal("lockedByStudentId" in bed, false);
+    });
+
+    it("denies bed release before the booking has been cancelled", async () => {
+        await seedScenario();
+
+        await assertFails(studentBedOnlyRelease());
+
+        const { booking, bed } = await readBookingAndBed();
+        assert.equal(booking.status, "PENDING");
+        assert.equal(bed.status, "LOCKED");
+        assert.equal(bed.activeBookingId, BOOKING_ID);
+    });
+
+    it("denies cancellation and bed release by a different student", async () => {
+        await seedScenario();
+
         await assertFails(
-            studentBedOnlyRelease()
+            studentBookingOnlyCancellation(OTHER_STUDENT_ID)
         );
+        await assertFails(
+            studentBedOnlyRelease(OTHER_STUDENT_ID)
+        );
+
+        const { booking, bed } = await readBookingAndBed();
+        assert.equal(booking.status, "PENDING");
+        assert.equal(bed.status, "LOCKED");
+    });
+
+    it("allows cancellation and separate release after token verification", async () => {
+        await seedScenario({
+            bookingStatus: "APPROVED",
+            tokenPaymentStatus: "VERIFIED",
+            attemptStatus: "VERIFIED",
+            bedStatus: "OCCUPIED"
+        });
+
+        await assertSucceeds(studentBookingOnlyCancellation());
+        await assertSucceeds(studentBedOnlyRelease());
+
+        const { booking, bed } = await readBookingAndBed();
+        assert.equal(booking.status, "CANCELLED");
+        assert.equal(booking.tokenPaymentStatus, "VERIFIED");
+        assert.equal(booking.tokenPaymentAttemptStatus, "VERIFIED");
+        assert.equal(bed.status, "AVAILABLE");
+    });
+
+    it("denies cancellation when the move-in date has passed", async () => {
+        await seedScenario({
+            moveInDateAt: pastDate()
+        });
+
+        await assertFails(studentBookingOnlyCancellation());
+
+        const { booking, bed } = await readBookingAndBed();
+        assert.equal(booking.status, "PENDING");
+        assert.equal(bed.status, "LOCKED");
+    });
+
+    it("can retry bed release after the first release attempt fails", async () => {
+        await seedScenario({
+            attemptStatus: "REJECTED",
+            tokenPaymentStatus: "PENDING",
+            retryCount: 1
+        });
+
+        await assertSucceeds(studentBookingOnlyCancellation());
+
+        // Simulate a failed release caused by a stale bed-to-booking link.
+        // The bed exists, but it points at a different booking, so the rules
+        // must deny release without throwing a missing-resource evaluation error.
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await seedBed(context, "LOCKED", "different-booking");
+        });
+
+        await assertFails(studentBedOnlyRelease());
+
+        // Restore the correct link and retry the same two-step release.
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await seedBed(context, "LOCKED", BOOKING_ID);
+        });
+
+        await assertSucceeds(studentBedOnlyRelease());
+
+        const { booking, bed } = await readBookingAndBed();
+        assert.equal(booking.status, "CANCELLED");
+        assert.equal(bed.status, "AVAILABLE");
+        assert.equal("activeBookingId" in bed, false);
     });
 
     it("allows the owner to verify a submitted token payment", async () => {
@@ -346,9 +668,7 @@ describe("SplitStay booking cancellation security", () => {
             tokenPaymentStatus: "PENDING"
         });
 
-        await assertSucceeds(
-            ownerVerifiesTokenPayment()
-        );
+        await assertSucceeds(ownerVerifiesTokenPayment());
     });
 
     it("allows the owner to reject a submitted token payment", async () => {
@@ -357,51 +677,6 @@ describe("SplitStay booking cancellation security", () => {
             tokenPaymentStatus: "PENDING"
         });
 
-        await assertSucceeds(
-            ownerRejectsTokenPayment()
-        );
-    });
-
-    it("allows cancellation after token payment rejection and before move-in", async () => {
-        await seedScenario({
-            attemptStatus: "REJECTED",
-            tokenPaymentStatus: "PENDING",
-            retryCount: 1
-        });
-
-        await assertSucceeds(
-            cancelBooking(studentContext())
-        );
-    });
-
-    it("allows cancellation after token verification and before move-in", async () => {
-        await seedScenario({
-            bookingStatus: "APPROVED",
-            tokenPaymentStatus: "VERIFIED",
-            attemptStatus: "VERIFIED",
-            bedStatus: "OCCUPIED"
-        });
-
-        await assertSucceeds(
-            cancelBooking(studentContext())
-        );
-    });
-
-    it("denies cancellation when the move-in date has passed", async () => {
-        await seedScenario({
-            moveInDateAt: pastDate()
-        });
-
-        await assertFails(
-            cancelBooking(studentContext())
-        );
-    });
-
-    it("denies cancellation by a different student", async () => {
-        await seedScenario();
-
-        await assertFails(
-            cancelBooking(studentContext(OTHER_STUDENT_ID))
-        );
+        await assertSucceeds(ownerRejectsTokenPayment());
     });
 });

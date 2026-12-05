@@ -15,6 +15,57 @@
     import java.time.ZoneId
     import java.util.Date
 
+
+    internal enum class CancelledBookingBedAction {
+        ALREADY_RELEASED,
+        RELEASE,
+        REFUSE
+    }
+
+    internal fun decideCancelledBookingBedAction(
+        bedExists: Boolean,
+        bedStatus: String?,
+        activeBookingId: String?,
+        bedOwnerId: String?,
+        expectedOwnerId: String,
+        lockedByStudentId: String?,
+        expectedStudentId: String,
+        bookingId: String
+    ): CancelledBookingBedAction {
+        if (!bedExists ||
+            bookingId.isBlank() ||
+            expectedOwnerId.isBlank() ||
+            expectedStudentId.isBlank() ||
+            bedOwnerId != expectedOwnerId
+        ) {
+            return CancelledBookingBedAction.REFUSE
+        }
+
+        // A genuinely available, unlinked bed needs no further update.
+        if (bedStatus == "AVAILABLE" &&
+            activeBookingId == null &&
+            lockedByStudentId == null
+        ) {
+            return CancelledBookingBedAction.ALREADY_RELEASED
+        }
+
+        // Never touch a bed belonging to another booking.
+        if (activeBookingId != bookingId) {
+            return CancelledBookingBedAction.REFUSE
+        }
+
+        if (bedStatus !in listOf("LOCKED", "OCCUPIED")) {
+            return CancelledBookingBedAction.REFUSE
+        }
+
+        if (bedStatus == "LOCKED" &&
+            lockedByStudentId != expectedStudentId
+        ) {
+            return CancelledBookingBedAction.REFUSE
+        }
+
+        return CancelledBookingBedAction.RELEASE
+    }
     data class PaymentAttempt(
         val id: String = "",
         val attemptId: String = "",
@@ -144,6 +195,110 @@
         )
 
         /*
+         * Retry bed releases for bookings cancelled in the first step.
+         * The bed is changed only when it is still linked to that booking.
+         */
+
+        private suspend fun releaseCancelledBookingBed(
+            bookingId: String,
+            studentUid: String
+        ): Boolean {
+            val bookingRef = bookingReference(bookingId)
+
+            return firestore.runTransaction { transaction ->
+                val booking = transaction.get(bookingRef)
+
+                if (!booking.exists() ||
+                    booking.getString("studentId") != studentUid ||
+                    booking.getString("status") != BookingStatus.CANCELLED.name
+                ) {
+                    return@runTransaction false
+                }
+
+                val moveInAt = booking.getTimestamp("moveInDateAt")
+                    ?: return@runTransaction false
+
+                val cancelledAt = booking.getTimestamp("updatedAt")
+                    ?: return@runTransaction false
+
+                if (cancelledAt >= moveInAt) {
+                    return@runTransaction false
+                }
+
+                val propertyId = booking.getString("propertyId").orEmpty()
+                val roomId = booking.getString("roomId").orEmpty()
+                val bedId = booking.getString("bedId").orEmpty()
+                val ownerId = booking.getString("ownerId").orEmpty()
+
+                if (propertyId.isBlank() ||
+                    roomId.isBlank() ||
+                    bedId.isBlank() ||
+                    ownerId.isBlank()
+                ) {
+                    return@runTransaction false
+                }
+
+                val bedRef = bedReference(propertyId, roomId, bedId)
+                val bed = transaction.get(bedRef)
+
+                val action = decideCancelledBookingBedAction(
+                    bedExists = bed.exists(),
+                    bedStatus = bed.getString("status"),
+                    activeBookingId = bed.getString("activeBookingId"),
+                    bedOwnerId = bed.getString("ownerUid"),
+                    expectedOwnerId = ownerId,
+                    lockedByStudentId = bed.getString("lockedByStudentId"),
+                    expectedStudentId = studentUid,
+                    bookingId = bookingId
+                )
+
+                when (action) {
+                    CancelledBookingBedAction.ALREADY_RELEASED -> {
+                        true
+                    }
+
+                    CancelledBookingBedAction.REFUSE -> {
+                        false
+                    }
+
+                    CancelledBookingBedAction.RELEASE -> {
+                        transaction.update(
+                            bedRef,
+                            mapOf(
+                                "status" to "AVAILABLE",
+                                "activeBookingId" to FieldValue.delete(),
+                                "lockedByStudentId" to FieldValue.delete(),
+                                "expectedAvailableDate" to "",
+                                "expectedAvailableAt" to null,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+
+                        true
+                    }
+                }
+            }.await()
+        }
+
+        private suspend fun retryCancelledBookingBedReleases(
+            field: String,
+            uid: String
+        ) {
+            val snapshot = firestore.collection("bookings")
+                .whereEqualTo(field, uid)
+                .get()
+                .await()
+
+            for (document in snapshot.documents) {
+                if (document.getString("status") == BookingStatus.CANCELLED.name) {
+                    runCatching {
+                        releaseCancelledBookingBed(document.id, uid)
+                    }
+                }
+            }
+        }
+
+        /*
          * Spark-compatible lazy release.
          * There is no scheduled Cloud Function.
          * The release check runs when a booking list is opened.
@@ -259,6 +414,13 @@
             uid: String
         ): Flow<List<Booking>> = callbackFlow {
             launch {
+                if (field == "studentId") {
+                    runCatching {
+                        retryCancelledBookingBedReleases(field, uid)
+                    }
+                }
+                // Keep the existing scheduled bed-release check independent:
+                // a cancellation-recovery error must not block normal releases.
                 runCatching {
                     releaseDueBeds(field, uid)
                 }
@@ -1907,10 +2069,11 @@
         // ---------------------------------------------------------
 
 
-        suspend fun cancelBooking(bookingId: String) {
+        suspend fun cancelBooking(bookingId: String): Boolean {
             val studentUid = verifyStudent()
             val bookingRef = bookingReference(bookingId)
 
+            // Step 1: cancel the booking without touching the bed.
             firestore.runTransaction { transaction ->
                 val booking = transaction.get(bookingRef)
 
@@ -1920,106 +2083,62 @@
                     throw IllegalStateException("Booking not found.")
                 }
 
-                val bookingStatus = booking.getString("status").orEmpty()
-                val ownerDecisionStatus =
-                    booking.getString("ownerDecisionStatus") ?: "PENDING"
-                val tokenPaymentStatus =
-                    booking.getString("tokenPaymentStatus") ?: "NOT_STARTED"
-                val tokenPaymentAttemptStatus =
-                    booking.getString("tokenPaymentAttemptStatus") ?: "NONE"
+                val currentStatus = booking.getString("status").orEmpty()
 
-                if (bookingStatus !in listOf(
+                // Retry a previous partial cancellation by continuing to bed release.
+                if (currentStatus == BookingStatus.CANCELLED.name) {
+                    val moveInAt = booking.getTimestamp("moveInDateAt")
+                        ?: throw IllegalStateException("This booking has no valid move-in date.")
+                    val cancelledAt = booking.getTimestamp("updatedAt")
+                        ?: throw IllegalStateException("This booking has no cancellation timestamp.")
+                    if (cancelledAt >= moveInAt) {
+                        throw IllegalStateException("This booking was not cancelled before move-in.")
+                    }
+                    return@runTransaction true
+                }
+
+                if (currentStatus !in listOf(
                         BookingStatus.PENDING.name,
                         BookingStatus.APPROVED.name
                     )
                 ) {
-                    throw IllegalStateException(
-                        "This booking cannot be cancelled."
-                    )
+                    throw IllegalStateException("This booking cannot be cancelled.")
                 }
+
+                val ownerDecisionStatus =
+                    booking.getString("ownerDecisionStatus") ?: "PENDING"
+                val tokenPaymentStatus =
+                    booking.getString("tokenPaymentStatus") ?: "NOT_STARTED"
+                val tokenAttemptStatus =
+                    booking.getString("tokenPaymentAttemptStatus") ?: "NONE"
 
                 if (ownerDecisionStatus !in listOf("PENDING", "APPROVED")) {
                     throw IllegalStateException(
                         "This booking cannot be cancelled in its current state."
                     )
                 }
-
-                if (tokenPaymentStatus !in listOf(
-                        "NOT_STARTED", "PENDING", "VERIFIED"
-                    )
-                ) {
+                if (tokenPaymentStatus !in listOf("NOT_STARTED", "PENDING", "VERIFIED")) {
                     throw IllegalStateException(
                         "This booking cannot be cancelled in its current payment state."
                     )
                 }
-
-                // A submitted payment must be verified or rejected by the owner
-                // before the student can cancel the booking.
-                if (tokenPaymentAttemptStatus == "SUBMITTED") {
+                if (tokenAttemptStatus !in listOf("NONE", "REJECTED", "VERIFIED")) {
                     throw IllegalStateException(
-                        "Your token payment is awaiting owner verification. " +
-                                "Please ask the owner to verify or reject it before cancelling."
+                        "Your token payment is awaiting owner verification. Please ask the owner to verify or reject it before cancelling."
                     )
                 }
 
-                val moveInDateAt = booking.getTimestamp("moveInDateAt")
+                val moveInAt = booking.getTimestamp("moveInDateAt")
                     ?: throw IllegalStateException(
                         "This booking does not have a verified move-in cutoff. Please contact the owner."
                     )
-
-                val now = Timestamp.now()
-
-                if (moveInDateAt <= now) {
+                if (moveInAt <= Timestamp.now()) {
                     throw IllegalStateException(
                         "Bookings can only be cancelled before the move-in date."
                     )
                 }
 
-                val propertyId = booking.getString("propertyId").orEmpty()
-                val roomId = booking.getString("roomId").orEmpty()
-                val bedId = booking.getString("bedId").orEmpty()
-                val ownerId = booking.getString("ownerId").orEmpty()
-
-                if (propertyId.isBlank() ||
-                    roomId.isBlank() ||
-                    bedId.isBlank() ||
-                    ownerId.isBlank()
-                ) {
-                    throw IllegalStateException(
-                        "This booking has incomplete details. Please contact the owner."
-                    )
-                }
-
-                val bedRef = bedReference(propertyId, roomId, bedId)
-                val bed = transaction.get(bedRef)
-
-                if (!bed.exists() ||
-                    bed.getString("activeBookingId") != bookingId ||
-                    bed.getString("ownerUid") != ownerId
-                ) {
-                    throw IllegalStateException(
-                        "This bed is no longer correctly assigned to this booking."
-                    )
-                }
-
-                val bedStatus = bed.getString("status").orEmpty()
-
-                if (bedStatus !in listOf("LOCKED", "OCCUPIED")) {
-                    throw IllegalStateException(
-                        "This bed cannot be released in its current state."
-                    )
-                }
-
-                if (bedStatus == "LOCKED" &&
-                    bed.getString("lockedByStudentId") != studentUid
-                ) {
-                    throw IllegalStateException(
-                        "This bed is not locked for your booking."
-                    )
-                }
-
-                // Preserve token status, payment attempts and payment history.
-                // Any verified token remains non-refundable.
+                // Preserve token status and payment history. The token remains non-refundable.
                 transaction.update(
                     bookingRef,
                     mapOf(
@@ -2027,21 +2146,13 @@
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-
-                transaction.update(
-                    bedRef,
-                    mapOf(
-                        "status" to "AVAILABLE",
-                        "activeBookingId" to FieldValue.delete(),
-                        "lockedByStudentId" to FieldValue.delete(),
-                        "expectedAvailableDate" to "",
-                        "expectedAvailableAt" to null,
-                        "updatedAt" to now
-                    )
-                )
-
                 true
             }.await()
+
+            // Step 2: release the bed separately. If it fails, opening My Bookings retries it.
+            return runCatching {
+                releaseCancelledBookingBed(bookingId, studentUid)
+            }.getOrDefault(false)
         }
 
 
