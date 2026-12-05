@@ -892,10 +892,26 @@
             }
 
             val bookingRef = bookingReference(bookingId)
-            val attemptRef = paymentAttemptsReference(bookingId).document()
+            // UTRs are globally unique bank transaction references. A deterministic
+            // attempt ID plus a root-level claim prevents reuse across retries/bookings.
+            val attemptRef = paymentAttemptsReference(bookingId).document(cleanUtr)
+            val utrClaimRef = firestore.collection("paymentUtrClaims").document(cleanUtr)
 
             return firestore.runTransaction { transaction ->
                 val booking = transaction.get(bookingRef)
+                val existingAttempt = transaction.get(attemptRef)
+                val existingUtrClaim = transaction.get(utrClaimRef)
+
+                if (existingUtrClaim.exists()) {
+                    throw IllegalStateException(
+                        "This UTR has already been used for a token payment."
+                    )
+                }
+                if (existingAttempt.exists()) {
+                    throw IllegalStateException(
+                        "This UTR has already been submitted for this booking."
+                    )
+                }
 
                 if (!booking.exists() ||
                     booking.getString("studentId") != studentUid
@@ -921,12 +937,6 @@
                 val paymentDeadline =
                     booking.getTimestamp("tokenPaymentDeadline")
 
-                if (paymentDeadline == null || paymentDeadline <= now) {
-                    throw IllegalStateException(
-                        "The token payment deadline has expired. Contact the owner."
-                    )
-                }
-
                 if (attemptStatus == "SUBMITTED") {
                     throw IllegalStateException(
                         "Your payment submission is already awaiting owner verification."
@@ -934,6 +944,11 @@
                 }
 
                 if (retryCount == 0) {
+                    if (paymentDeadline == null || paymentDeadline <= now) {
+                        throw IllegalStateException(
+                            "The token payment deadline has expired. Contact the owner."
+                        )
+                    }
                     if (attemptStatus != "NONE") {
                         throw IllegalStateException(
                             "Your payment cannot be submitted in its current state."
@@ -943,7 +958,8 @@
                     val retryDeadline =
                         booking.getTimestamp("tokenPaymentRetryDeadline")
 
-                    if (retryCount > MAX_PAYMENT_RETRIES ||
+                    if (retryCount < 0 ||
+                        retryCount > MAX_PAYMENT_RETRIES ||
                         attemptStatus != "REJECTED" ||
                         retryDeadline == null ||
                         retryDeadline <= now
@@ -956,6 +972,17 @@
 
                 val amount =
                     booking.getDouble("tokenAmount") ?: TOKEN_AMOUNT
+
+                transaction.set(
+                    utrClaimRef,
+                    mapOf(
+                        "utr" to cleanUtr,
+                        "bookingId" to bookingId,
+                        "attemptId" to attemptRef.id,
+                        "studentId" to studentUid,
+                        "createdAt" to now
+                    )
+                )
 
                 transaction.set(
                     attemptRef,

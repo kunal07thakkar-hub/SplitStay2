@@ -698,6 +698,33 @@ function validBedRelease(propertyId, roomId, bedId) {
       return /databases/$(database)/documents/bookings/$(bookingId)/paymentAttempts/$(attemptId);
     }
 
+    function paymentUtrClaimPath(utr) {
+      return /databases/$(database)/documents/paymentUtrClaims/$(utr);
+    }
+
+    function validStudentPaymentUtrClaimCreate(utr) {
+      let a = request.resource.data;
+      let bookingRef = bookingPath(a.bookingId);
+      let attemptRef = paymentAttemptPath(a.bookingId, a.attemptId);
+      return activeStudent()
+        && request.resource.data.keys().hasAll(["utr", "bookingId", "attemptId", "studentId", "createdAt"])
+        && request.resource.data.keys().hasOnly(["utr", "bookingId", "attemptId", "studentId", "createdAt"])
+        && a.utr == utr
+        && utr.matches('^[A-Z0-9]{6,30}$')
+        && a.bookingId is string
+        && a.attemptId == utr
+        && a.studentId == request.auth.uid
+        && a.createdAt is timestamp
+        && exists(bookingRef)
+        && get(bookingRef).data.studentId == request.auth.uid
+        && existsAfter(attemptRef)
+        && getAfter(attemptRef).data.attemptId == utr
+        && getAfter(attemptRef).data.utr == utr
+        && getAfter(attemptRef).data.bookingId == a.bookingId
+        && getAfter(attemptRef).data.studentId == request.auth.uid
+        && getAfter(attemptRef).data.status == "SUBMITTED";
+    }
+
     function validStudentPaymentAttemptCreate(bookingId, attemptId) {
       let bookingRef = bookingPath(bookingId);
       let beforeBooking = get(bookingRef).data;
@@ -710,12 +737,12 @@ function validBedRelease(propertyId, roomId, bedId) {
         && beforeBooking.status == "PENDING"
         && beforeBooking.ownerDecisionStatus == "APPROVED"
         && beforeBooking.tokenPaymentStatus == "PENDING"
-        && beforeBooking.tokenPaymentDeadline is timestamp
-        && beforeBooking.tokenPaymentDeadline > request.time
         && (
           (
             beforeBooking.tokenPaymentRetryCount == 0
             && beforeBooking.tokenPaymentAttemptStatus == "NONE"
+            && beforeBooking.tokenPaymentDeadline is timestamp
+            && beforeBooking.tokenPaymentDeadline > request.time
           )
           ||
           (
@@ -736,13 +763,16 @@ function validBedRelease(propertyId, roomId, bedId) {
           "verifiedAt", "verifiedBy", "rejectionReason"
         ])
         && a.attemptId == attemptId
+        && a.utr == attemptId
+        && attemptId.matches('^[A-Z0-9]{6,30}$')
+        && existsAfter(paymentUtrClaimPath(attemptId))
+        && getAfter(paymentUtrClaimPath(attemptId)).data.utr == attemptId
         && a.bookingId == bookingId
         && a.studentId == request.auth.uid
         && a.ownerId == beforeBooking.ownerId
         && a.amount is number
         && a.amount == beforeBooking.tokenAmount
         && a.utr is string
-        && a.utr.matches('^[A-Za-z0-9]{6,30}$')
         && (
           a.proofImageUrl == null
           || (
@@ -773,12 +803,12 @@ function validBedRelease(propertyId, roomId, bedId) {
         && before.status == "PENDING"
         && before.ownerDecisionStatus == "APPROVED"
         && before.tokenPaymentStatus == "PENDING"
-        && before.tokenPaymentDeadline is timestamp
-        && before.tokenPaymentDeadline > request.time
         && (
           (
             before.tokenPaymentRetryCount == 0
             && before.tokenPaymentAttemptStatus == "NONE"
+            && before.tokenPaymentDeadline is timestamp
+            && before.tokenPaymentDeadline > request.time
           )
           ||
           (
@@ -1102,6 +1132,18 @@ function validBedRelease(propertyId, roomId, bedId) {
           "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
         ])
         && request.resource.data.updatedAt is timestamp;
+    }
+
+    // Global, immutable claims prevent one bank UTR from being reused
+    // for another booking or after a rejected token-payment attempt.
+    match /paymentUtrClaims/{utr} {
+      allow read: if activeStudent()
+        && (
+          !exists(/databases/$(database)/documents/paymentUtrClaims/$(utr))
+          || resource.data.studentId == request.auth.uid
+        );
+      allow create: if validStudentPaymentUtrClaimCreate(utr);
+      allow update, delete: if false;
     }
 
     // ---------------------------------------------------------
@@ -1550,6 +1592,15 @@ allow update: if
           return /databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)/paymentAttempts/$(attemptId);
         }
 
+        function rentPendingLockPath() {
+          return /databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)/paymentAttempts/_pending;
+        }
+
+        function rentPaymentIsPending() {
+          return exists(rentPendingLockPath())
+            && get(rentPendingLockPath()).data.status == "SUBMITTED";
+        }
+
         allow read: if (
             activeStudent()
             && resource.data.studentId == request.auth.uid
@@ -1571,7 +1622,7 @@ allow update: if
             "propertyId", "propertyName", "month", "periodStart",
             "periodEnd", "dueDate", "graceEndDate", "monthlyRent",
             "amountDue", "tokenCreditApplied", "amountPaid", "balance", "creditAmount", "status",
-            "adjustmentReason", "lastPaymentAttemptId", "pendingPaymentAttemptId", "createdAt", "updatedAt"
+            "adjustmentReason", "lastPaymentAttemptId", "createdAt", "updatedAt"
           ])
           && request.resource.data.keys().hasOnly([
             "bookingId", "studentId", "studentName", "ownerId",
@@ -1614,7 +1665,6 @@ allow update: if
             || (request.resource.data.balance > 0.009 && request.resource.data.status == "DUE"))
           && request.resource.data.adjustmentReason == ""
           && request.resource.data.lastPaymentAttemptId == ""
-          && request.resource.data.pendingPaymentAttemptId == ""
           && request.resource.data.createdAt is timestamp
           && request.resource.data.updatedAt is timestamp;
 
@@ -1629,13 +1679,8 @@ allow update: if
             && resource.data.ownerId == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               "amountPaid", "balance", "status",
-              "lastPaymentAttemptId", "pendingPaymentAttemptId", "updatedAt"
+              "lastPaymentAttemptId", "updatedAt"
             ])
-            && request.resource.data.pendingPaymentAttemptId == ""
-            && (
-              resource.data.get("pendingPaymentAttemptId", "") == ""
-              || resource.data.get("pendingPaymentAttemptId", "") == attemptId
-            )
             && attemptId is string
             && attemptId.size() > 0
             && existsAfter(attemptRef)
@@ -1773,60 +1818,23 @@ allow update: if
             && after.updatedAt is timestamp;
         }
 
-        function validStudentRentAttemptLockUpdate() {
-          let attemptId = request.resource.data.pendingPaymentAttemptId;
-          let attemptRef = rentAttemptPath(attemptId);
-          return activeStudent()
-            && resource.data.studentId == request.auth.uid
-            && resource.data.get("pendingPaymentAttemptId", "") == ""
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              "pendingPaymentAttemptId", "updatedAt"
-            ])
-            && attemptId is string
-            && attemptId.size() > 0
-            && request.resource.data.updatedAt is timestamp
-            && existsAfter(attemptRef)
-            && getAfter(attemptRef).data.status == "SUBMITTED"
-            && getAfter(attemptRef).data.attemptId == attemptId
-            && getAfter(attemptRef).data.bookingId == bookingId
-            && getAfter(attemptRef).data.cycleId == cycleId
-            && getAfter(attemptRef).data.studentId == request.auth.uid
-            && getAfter(attemptRef).data.ownerId == resource.data.ownerId;
-        }
-
-        function validOwnerLegacyAttemptMarkerRelease() {
-          return approvedOwner()
-            && resource.data.ownerId == request.auth.uid
-            && resource.data.get("pendingPaymentAttemptId", "") == ""
-            && request.resource.data.pendingPaymentAttemptId == ""
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              "pendingPaymentAttemptId", "updatedAt"
-            ])
-            && request.resource.data.updatedAt is timestamp;
-        }
-
-        function validOwnerRejectedAttemptRelease() {
-          let attemptId = resource.data.get("pendingPaymentAttemptId", "");
-          let attemptRef = rentAttemptPath(attemptId);
-          return approvedOwner()
-            && resource.data.ownerId == request.auth.uid
-            && attemptId is string
-            && attemptId.size() > 0
-            && request.resource.data.pendingPaymentAttemptId == ""
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              "pendingPaymentAttemptId", "updatedAt"
-            ])
-            && request.resource.data.updatedAt is timestamp
-            && existsAfter(attemptRef)
-            && getAfter(attemptRef).data.status == "REJECTED";
-        }
-
-        allow update: if validRentPaymentCycleUpdate()
-          || validStudentRentAttemptLockUpdate()
-          || validOwnerLegacyAttemptMarkerRelease()
-          || validOwnerRejectedAttemptRelease()
-          || validRentCycleAdjustment()
-          || validCancelledBookingRentAdjustment();
+        // Dispatch by the field that identifies the operation. This avoids
+        // evaluating every large validation branch for each rent-cycle write.
+        allow update: if (
+            request.resource.data.lastPaymentAttemptId
+              != resource.data.lastPaymentAttemptId
+            && validRentPaymentCycleUpdate()
+          ) || (
+            request.resource.data.adjustmentReason
+              == "MOVE_OUT_OR_EXTENSION_RECALCULATION"
+            && !rentPaymentIsPending()
+            && validRentCycleAdjustment()
+          ) || (
+            request.resource.data.adjustmentReason
+              == "BOOKING_CANCELLED_BEFORE_MOVE_IN"
+            && !rentPaymentIsPending()
+            && validCancelledBookingRentAdjustment()
+          );
 
         allow delete: if false;
 
@@ -1839,7 +1847,59 @@ allow update: if
                 && get(bookingPath(bookingId)).data.ownerId == request.auth.uid)
             );
 
-          allow create: if activeStudent()
+          function validPendingLockCreate() {
+            let lockAttemptId = request.resource.data.attemptId;
+            let attemptRef = rentAttemptPath(lockAttemptId);
+            return exists(bookingPath(bookingId))
+              && exists(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId))
+              && request.resource.data.keys().hasAll(["attemptId", "status", "updatedAt"])
+              && request.resource.data.keys().hasOnly(["attemptId", "status", "updatedAt"])
+              && lockAttemptId is string
+              && request.resource.data.updatedAt is timestamp
+              && existsAfter(attemptRef)
+              && getAfter(attemptRef).data.status == request.resource.data.status
+              && getAfter(attemptRef).data.attemptId == lockAttemptId
+              && (
+                (activeStudent()
+                  && request.resource.data.status == "SUBMITTED"
+                  && get(bookingPath(bookingId)).data.studentId == request.auth.uid
+                  && getAfter(attemptRef).data.studentId == request.auth.uid)
+                || (approvedOwner()
+                  && request.resource.data.status in ["VERIFIED", "REJECTED"]
+                  && get(bookingPath(bookingId)).data.ownerId == request.auth.uid
+                  && getAfter(attemptRef).data.ownerId == request.auth.uid)
+              );
+          }
+
+          function validPendingLockUpdate() {
+            let lockAttemptId = request.resource.data.attemptId;
+            let attemptRef = rentAttemptPath(lockAttemptId);
+            return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                "attemptId", "status", "updatedAt"
+              ])
+              && request.resource.data.keys().hasOnly(["attemptId", "status", "updatedAt"])
+              && lockAttemptId is string
+              && request.resource.data.updatedAt is timestamp
+              && existsAfter(attemptRef)
+              && getAfter(attemptRef).data.attemptId == lockAttemptId
+              && getAfter(attemptRef).data.status == request.resource.data.status
+              && (
+                (activeStudent()
+                  && resource.data.status in ["VERIFIED", "REJECTED"]
+                  && request.resource.data.status == "SUBMITTED"
+                  && get(bookingPath(bookingId)).data.studentId == request.auth.uid
+                  && getAfter(attemptRef).data.studentId == request.auth.uid)
+                || (approvedOwner()
+                  && resource.data.status == "SUBMITTED"
+                  && resource.data.attemptId == lockAttemptId
+                  && request.resource.data.status in ["VERIFIED", "REJECTED"]
+                  && get(bookingPath(bookingId)).data.ownerId == request.auth.uid
+                  && getAfter(attemptRef).data.ownerId == request.auth.uid)
+              );
+          }
+
+          allow create: if (attemptId == "_pending" && validPendingLockCreate())
+            || (attemptId != "_pending" && activeStudent()
             && exists(bookingPath(bookingId))
             && exists(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId))
             && get(bookingPath(bookingId)).data.studentId == request.auth.uid
@@ -1848,7 +1908,9 @@ allow update: if
             && get(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.studentId == request.auth.uid
             && get(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.ownerId
               == get(bookingPath(bookingId)).data.ownerId
-            && getAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.pendingPaymentAttemptId == attemptId
+            && existsAfter(rentPendingLockPath())
+            && getAfter(rentPendingLockPath()).data.status == "SUBMITTED"
+            && getAfter(rentPendingLockPath()).data.attemptId == attemptId
             && request.resource.data.keys().hasAll([
               "attemptId", "bookingId", "cycleId", "studentId",
               "ownerId", "amount", "utr", "status", "submittedAt",
@@ -1873,9 +1935,10 @@ allow update: if
             && request.resource.data.submittedAt is timestamp
             && request.resource.data.verifiedAt == null
             && request.resource.data.verifiedBy == null
-            && request.resource.data.rejectionReason == null;
+            && request.resource.data.rejectionReason == null);
 
-          allow update: if approvedOwner()
+          allow update: if (attemptId == "_pending" && validPendingLockUpdate())
+            || (attemptId != "_pending" && approvedOwner()
             && resource.data.ownerId == request.auth.uid
             && resource.data.status == "SUBMITTED"
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -1884,6 +1947,9 @@ allow update: if
             && request.resource.data.status in ["VERIFIED", "REJECTED"]
             && request.resource.data.verifiedAt is timestamp
             && request.resource.data.verifiedBy == request.auth.uid
+            && existsAfter(rentPendingLockPath())
+            && getAfter(rentPendingLockPath()).data.attemptId == attemptId
+            && getAfter(rentPendingLockPath()).data.status == request.resource.data.status
             && (
               (
                 request.resource.data.status == "VERIFIED"
@@ -1893,7 +1959,6 @@ allow update: if
                 && get(bookingPath(bookingId)).data.tokenPaymentStatus == "VERIFIED"
                 && existsAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId))
                 && getAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.lastPaymentAttemptId == attemptId
-                && getAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.pendingPaymentAttemptId == ""
               )
               ||
               (
@@ -1901,10 +1966,8 @@ allow update: if
                 && request.resource.data.rejectionReason is string
                 && request.resource.data.rejectionReason.size() > 0
                 && request.resource.data.rejectionReason.size() <= 300
-                && existsAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId))
-                && getAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.pendingPaymentAttemptId == ""
               )
-            );
+            ));
 
           allow delete: if false;
         }

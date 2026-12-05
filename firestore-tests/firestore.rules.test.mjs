@@ -164,6 +164,7 @@ async function seedScenario({
 
             tokenAmount: 1000,
             tokenPaymentStatus,
+            tokenPaymentDeadline: futureDate(1),
             tokenPaymentAttemptStatus: attemptStatus,
             tokenPaymentRetryCount: retryCount,
             tokenPaymentRetryDeadline:
@@ -319,6 +320,42 @@ async function ownerRejectsTokenPayment() {
         verifiedAt: serverTimestamp(),
         verifiedBy: OWNER_ID,
         rejectionReason: "Incorrect payment details"
+    });
+
+    await batch.commit();
+}
+
+async function studentSubmitsTokenPayment(utr, targetBookingId = BOOKING_ID) {
+    const db = studentContext().firestore();
+    const targetBookingPath = `bookings/${targetBookingId}`;
+    const batch = writeBatch(db);
+
+    batch.set(doc(db, `paymentUtrClaims/${utr}`), {
+        utr,
+        bookingId: targetBookingId,
+        attemptId: utr,
+        studentId: STUDENT_ID,
+        createdAt: serverTimestamp()
+    });
+    batch.set(doc(db, `${targetBookingPath}/paymentAttempts/${utr}`), {
+        attemptId: utr,
+        bookingId: targetBookingId,
+        studentId: STUDENT_ID,
+        ownerId: OWNER_ID,
+        amount: 1000,
+        utr,
+        proofImageUrl: null,
+        status: "SUBMITTED",
+        submittedAt: serverTimestamp(),
+        verifiedAt: null,
+        verifiedBy: null,
+        rejectionReason: null
+    });
+    batch.update(doc(db, targetBookingPath), {
+        tokenPaymentAttemptStatus: "SUBMITTED",
+        lastPaymentAttemptId: utr,
+        tokenPaymentRetryDeadline: null,
+        updatedAt: serverTimestamp()
     });
 
     await batch.commit();
@@ -1011,7 +1048,17 @@ describe("SplitStay rent-cycle collection-group access", () => {
         const attemptId = "UTR123456";
         const studentDb = studentContext().firestore();
         const attemptRef = doc(studentDb, `${cyclePath}/paymentAttempts/${attemptId}`);
-        await assertSucceeds(setDoc(attemptRef, {
+        const submitBatch1 = writeBatch(studentDb);
+        submitBatch1.set(doc(studentDb, `${cyclePath}/paymentAttempts/_pending`), {
+
+            attemptId: attemptId,
+
+            status: "SUBMITTED",
+
+            updatedAt: Timestamp.now()
+
+        });
+        submitBatch1.set(doc(studentDb, `${cyclePath}/paymentAttempts/${attemptId}`), {
             attemptId,
             bookingId: BOOKING_ID,
             cycleId: "2026-12",
@@ -1024,7 +1071,8 @@ describe("SplitStay rent-cycle collection-group access", () => {
             verifiedAt: null,
             verifiedBy: null,
             rejectionReason: null
-        }));
+        });
+        await assertSucceeds(submitBatch1.commit());
 
         const ownerDb = ownerContext().firestore();
         const batch = writeBatch(ownerDb);
@@ -1033,6 +1081,10 @@ describe("SplitStay rent-cycle collection-group access", () => {
             balance: 9500,
             status: "PARTIALLY_PAID",
             lastPaymentAttemptId: attemptId,
+            updatedAt: Timestamp.now()
+        });
+        batch.update(doc(ownerDb, `${cyclePath}/paymentAttempts/_pending`), {
+            status: "VERIFIED",
             updatedAt: Timestamp.now()
         });
         batch.update(doc(ownerDb, `${cyclePath}/paymentAttempts/${attemptId}`), {
@@ -1044,11 +1096,68 @@ describe("SplitStay rent-cycle collection-group access", () => {
         await assertSucceeds(batch.commit());
     });
 
+    it("denies a second rent payment attempt while one is pending", async () => {
+        await seedRentCycle();
+        const studentDb = studentContext().firestore();
+        const firstId = "UTR111111";
+        const secondId = "UTR222222";
+        const batch = writeBatch(studentDb);
+        batch.set(doc(studentDb, `${cyclePath}/paymentAttempts/_pending`), {
+
+            attemptId: firstId,
+
+            status: "SUBMITTED",
+
+            updatedAt: Timestamp.now()
+
+        });
+        batch.set(doc(studentDb, `${cyclePath}/paymentAttempts/${firstId}`), {
+            attemptId: firstId,
+            bookingId: BOOKING_ID,
+            cycleId: "2026-12",
+            studentId: STUDENT_ID,
+            ownerId: OWNER_ID,
+            amount: 500,
+            utr: firstId,
+            status: "SUBMITTED",
+            submittedAt: Timestamp.now(),
+            verifiedAt: null,
+            verifiedBy: null,
+            rejectionReason: null
+        });
+        await assertSucceeds(batch.commit());
+
+        await assertFails(setDoc(doc(studentDb, `${cyclePath}/paymentAttempts/${secondId}`), {
+            attemptId: secondId,
+            bookingId: BOOKING_ID,
+            cycleId: "2026-12",
+            studentId: STUDENT_ID,
+            ownerId: OWNER_ID,
+            amount: 500,
+            utr: secondId,
+            status: "SUBMITTED",
+            submittedAt: Timestamp.now(),
+            verifiedAt: null,
+            verifiedBy: null,
+            rejectionReason: null
+        }));
+    });
+
     it("allows an owner to reject a rent payment submission", async () => {
         await seedRentCycle();
         const attemptId = "UTR654321";
         const studentDb = studentContext().firestore();
-        await assertSucceeds(setDoc(doc(studentDb, `${cyclePath}/paymentAttempts/${attemptId}`), {
+        const submitBatch2 = writeBatch(studentDb);
+        submitBatch2.set(doc(studentDb, `${cyclePath}/paymentAttempts/_pending`), {
+
+            attemptId: attemptId,
+
+            status: "SUBMITTED",
+
+            updatedAt: Timestamp.now()
+
+        });
+        submitBatch2.set(doc(studentDb, `${cyclePath}/paymentAttempts/${attemptId}`), {
             attemptId,
             bookingId: BOOKING_ID,
             cycleId: "2026-12",
@@ -1061,18 +1170,45 @@ describe("SplitStay rent-cycle collection-group access", () => {
             verifiedAt: null,
             verifiedBy: null,
             rejectionReason: null
-        }));
+        });
+        await assertSucceeds(submitBatch2.commit());
 
         const ownerDb = ownerContext().firestore();
-        await assertSucceeds(updateDoc(
-            doc(ownerDb, `${cyclePath}/paymentAttempts/${attemptId}`),
-            {
-                status: "REJECTED",
-                verifiedAt: Timestamp.now(),
-                verifiedBy: OWNER_ID,
-                rejectionReason: "UTR does not match the bank transaction."
-            }
-        ));
+        const rejectBatch = writeBatch(ownerDb);
+        rejectBatch.update(doc(ownerDb, `${cyclePath}/paymentAttempts/_pending`), {
+            status: "REJECTED",
+            updatedAt: Timestamp.now()
+        });
+        rejectBatch.update(doc(ownerDb, `${cyclePath}/paymentAttempts/${attemptId}`), {
+            status: "REJECTED",
+            verifiedAt: Timestamp.now(),
+            verifiedBy: OWNER_ID,
+            rejectionReason: "UTR does not match the bank transaction."
+        });
+        await assertSucceeds(rejectBatch.commit());
+
+        const retryId = "UTR654322";
+        const retryBatch = writeBatch(studentDb);
+        retryBatch.update(doc(studentDb, `${cyclePath}/paymentAttempts/_pending`), {
+            attemptId: retryId,
+            status: "SUBMITTED",
+            updatedAt: Timestamp.now()
+        });
+        retryBatch.set(doc(studentDb, `${cyclePath}/paymentAttempts/${retryId}`), {
+            attemptId: retryId,
+            bookingId: BOOKING_ID,
+            cycleId: "2026-12",
+            studentId: STUDENT_ID,
+            ownerId: OWNER_ID,
+            amount: 500,
+            utr: retryId,
+            status: "SUBMITTED",
+            submittedAt: Timestamp.now(),
+            verifiedAt: null,
+            verifiedBy: null,
+            rejectionReason: null
+        });
+        await assertSucceeds(retryBatch.commit());
     });
 
     it("denies a student from verifying their own rent payment", async () => {
@@ -1080,7 +1216,17 @@ describe("SplitStay rent-cycle collection-group access", () => {
         const attemptId = "UTR987654";
         const studentDb = studentContext().firestore();
         const attemptRef = doc(studentDb, `${cyclePath}/paymentAttempts/${attemptId}`);
-        await assertSucceeds(setDoc(attemptRef, {
+        const submitBatch3 = writeBatch(studentDb);
+        submitBatch3.set(doc(studentDb, `${cyclePath}/paymentAttempts/_pending`), {
+
+            attemptId: attemptId,
+
+            status: "SUBMITTED",
+
+            updatedAt: Timestamp.now()
+
+        });
+        submitBatch3.set(doc(studentDb, `${cyclePath}/paymentAttempts/${attemptId}`), {
             attemptId,
             bookingId: BOOKING_ID,
             cycleId: "2026-12",
@@ -1093,7 +1239,8 @@ describe("SplitStay rent-cycle collection-group access", () => {
             verifiedAt: null,
             verifiedBy: null,
             rejectionReason: null
-        }));
+        });
+        await assertSucceeds(submitBatch3.commit());
         await assertFails(updateDoc(attemptRef, {
             status: "VERIFIED",
             verifiedAt: Timestamp.now(),
@@ -1130,6 +1277,48 @@ describe("SplitStay rent-cycle collection-group access", () => {
         assert.equal(adjusted.data().amountPaid, 5000);
         assert.equal(adjusted.data().creditAmount, 2000);
         assert.equal(adjusted.data().balance, 0);
+    });
+
+    it("denies rent-cycle recalculation while a payment is awaiting verification", async () => {
+        await seedRentCycle();
+        const studentDb = studentContext().firestore();
+        const attemptId = "UTRLOCK1";
+        const submit = writeBatch(studentDb);
+        submit.set(doc(studentDb, `${cyclePath}/paymentAttempts/_pending`), {
+            attemptId,
+            status: "SUBMITTED",
+            updatedAt: Timestamp.now()
+        });
+        submit.set(doc(studentDb, `${cyclePath}/paymentAttempts/${attemptId}`), {
+            attemptId,
+            bookingId: BOOKING_ID,
+            cycleId: "2026-12",
+            studentId: STUDENT_ID,
+            ownerId: OWNER_ID,
+            amount: 500,
+            utr: attemptId,
+            status: "SUBMITTED",
+            submittedAt: Timestamp.now(),
+            verifiedAt: null,
+            verifiedBy: null,
+            rejectionReason: null
+        });
+        await assertSucceeds(submit.commit());
+
+        const ownerDb = ownerContext().firestore();
+        await assertFails(updateDoc(doc(ownerDb, cyclePath), {
+            periodStart: "2026-12-01",
+            periodEnd: "2026-12-10",
+            dueDate: "2026-12-01",
+            graceEndDate: "2026-12-05",
+            amountDue: 4000,
+            tokenCreditApplied: 1000,
+            balance: 3000,
+            creditAmount: 0,
+            status: "DUE",
+            adjustmentReason: "MOVE_OUT_OR_EXTENSION_RECALCULATION",
+            updatedAt: Timestamp.now()
+        }));
     });
 
     it("denies an owner from changing rent without the required adjustment reason", async () => {
@@ -1338,6 +1527,71 @@ describe("SplitStay two-step booking cancellation security", () => {
         assert.equal(booking.status, "CANCELLED");
         assert.equal(bed.status, "AVAILABLE");
         assert.equal("activeBookingId" in bed, false);
+    });
+
+    it("allows a rejected token-payment retry while its retry window is active after the original deadline", async () => {
+        await seedScenario({
+            attemptStatus: "REJECTED",
+            tokenPaymentStatus: "PENDING",
+            retryCount: 1
+        });
+
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await updateDoc(doc(context.firestore(), bookingPath), {
+                tokenPaymentDeadline: Timestamp.fromDate(
+                    new Date(Date.now() - 60 * 1000)
+                )
+            });
+        });
+
+        await assertSucceeds(
+            studentSubmitsTokenPayment("RETRY123456")
+        );
+    });
+
+    it("allows a student to submit a token payment with a unique UTR claim", async () => {
+        await seedScenario();
+
+        await assertSucceeds(studentSubmitsTokenPayment("ABC123456789"));
+    });
+
+    it("denies reuse of a token payment UTR across different bookings", async () => {
+        await seedScenario();
+        await assertSucceeds(studentSubmitsTokenPayment("ABC123456789"));
+
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await setDoc(doc(context.firestore(), "bookings/booking-2"), {
+                studentId: STUDENT_ID,
+                ownerId: OWNER_ID,
+                status: "PENDING",
+                ownerDecisionStatus: "APPROVED",
+                tokenPaymentStatus: "PENDING",
+                tokenPaymentDeadline: futureDate(1),
+                tokenPaymentAttemptStatus: "NONE",
+                tokenPaymentRetryCount: 0,
+                tokenPaymentRetryDeadline: null,
+                lastPaymentAttemptId: "",
+                tokenAmount: 1000,
+                updatedAt: Timestamp.now()
+            });
+        });
+
+        await assertFails(
+            studentSubmitsTokenPayment("ABC123456789", "booking-2")
+        );
+    });
+
+    it("denies a token UTR claim without a matching payment attempt", async () => {
+        await seedScenario();
+        const db = studentContext().firestore();
+
+        await assertFails(setDoc(doc(db, "paymentUtrClaims/ABC123456789"), {
+            utr: "ABC123456789",
+            bookingId: BOOKING_ID,
+            attemptId: "ABC123456789",
+            studentId: STUDENT_ID,
+            createdAt: serverTimestamp()
+        }));
     });
 
     it("allows the owner to verify a submitted token payment", async () => {
