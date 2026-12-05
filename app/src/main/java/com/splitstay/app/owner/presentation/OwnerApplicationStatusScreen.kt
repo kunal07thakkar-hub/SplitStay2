@@ -1,4 +1,3 @@
-
 package com.splitstay.app.owner.presentation
 
 import androidx.compose.foundation.background
@@ -11,300 +10,97 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.splitstay.app.kyc.data.KycApplication
 
-private val StatusBlue = Color(0xFF2878B8)
-private val StatusBackground = Color(0xFFF8FAFC)
-private val StatusText = Color(0xFF334155)
-private val StatusSecondary = Color(0xFF64748B)
-
 @Composable
 fun OwnerApplicationStatusScreen(
     application: KycApplication,
-    onOpenAdminDemo: () -> Unit = {}
+    isLoading: Boolean,
+    errorMessage: String?
 ) {
     val status = application.status
-
     val approved = status == "APPROVED"
     val rejected = status == "REJECTED"
-
-    val statusColor = when (status) {
-        "APPROVED" -> Color(0xFF10B981)
+    val color = when (status) {
+        "APPROVED" -> Color(0xFF16A34A)
         "REJECTED" -> Color(0xFFDC2626)
-        else -> Color(0xFFF59E0B)
+        else -> Color(0xFFD97706)
     }
-
-    val statusTitle = when (status) {
-        "APPROVED" -> "Application Approved"
-        "REJECTED" -> "Application Rejected"
-        else -> "Application Under Review"
+    val title = when (status) {
+        "APPROVED" -> "Application approved"
+        "REJECTED" -> "Application needs changes"
+        "PENDING_REVIEW" -> "Application under review"
+        else -> "Complete owner verification"
     }
-
-    val statusMessage = when (status) {
-        "APPROVED" ->
-            "Your owner verification has been marked as approved in this demo."
-
-        "REJECTED" ->
-            "Your application needs changes before it can be approved."
-
-        else ->
-            "Your application is saved locally and is waiting for the demo review stage."
+    val message = when (status) {
+        "APPROVED" -> "Your owner account is approved. You can now manage your property."
+        "REJECTED" -> "Your application was rejected. Review the reason below and contact support to resubmit."
+        "PENDING_REVIEW" -> "Your application has been submitted and is being reviewed by an authorized administrator."
+        else -> "Your application has not been submitted yet."
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(StatusBackground)
-            .padding(20.dp)
+            .background(Color(0xFFF8FAFC))
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(
-                Icons.Outlined.VerifiedUser,
-                contentDescription = null,
-                tint = StatusBlue,
-                modifier = Modifier.size(32.dp)
-            )
-
-            Column {
-                Text(
-                    "Owner Application",
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = StatusText
-                )
-                Text(
-                    "Verification status",
-                    color = StatusSecondary,
-                    fontSize = 13.sp
-                )
-            }
-        }
-
-        Spacer(Modifier.height(28.dp))
-
+        Text("Owner application", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color.White
-            ),
-            elevation = CardDefaults.cardElevation(2.dp)
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(18.dp)
         ) {
             Column(
-                modifier = Modifier.padding(22.dp),
+                modifier = Modifier.fillMaxWidth().padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
-                    imageVector = when (status) {
-                        "APPROVED" -> Icons.Outlined.CheckCircle
-                        "REJECTED" -> Icons.Outlined.Cancel
+                    imageVector = when {
+                        approved -> Icons.Outlined.CheckCircle
+                        rejected -> Icons.Outlined.Cancel
                         else -> Icons.Outlined.Schedule
                     },
                     contentDescription = null,
-                    tint = statusColor,
+                    tint = color,
                     modifier = Modifier.size(58.dp)
                 )
-
-                Spacer(Modifier.height(16.dp))
-
-                Text(
-                    statusTitle,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = StatusText
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Surface(
-                    color = statusColor.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        text = when (status) {
-                            "APPROVED" -> "APPROVED"
-                            "REJECTED" -> "REJECTED"
-                            else -> "PENDING REVIEW"
-                        },
-                        modifier = Modifier.padding(
-                            horizontal = 16.dp,
-                            vertical = 8.dp
-                        ),
-                        color = statusColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                Spacer(Modifier.height(14.dp))
+                Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                Text(status.replace("_", " "), color = color, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Spacer(Modifier.height(12.dp))
+                Text(message, color = Color(0xFF64748B), fontSize = 14.sp, lineHeight = 21.sp)
+                if (isLoading) {
+                    Spacer(Modifier.height(14.dp))
+                    CircularProgressIndicator()
                 }
-
-                Spacer(Modifier.height(16.dp))
-
-                Text(
-                    statusMessage,
-                    color = StatusSecondary,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp
-                )
             }
         }
 
-        Spacer(Modifier.height(24.dp))
-
-        Text(
-            "Application Progress",
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = StatusText
-        )
-
-        Spacer(Modifier.height(18.dp))
-
-        val applicationCreated = status != "DRAFT"
-        val reviewComplete = approved || rejected
-
-        StatusStep(
-            icon = Icons.Outlined.Description,
-            title = "Application Created",
-            subtitle = if (applicationCreated) {
-                "Your application was saved in this demo."
-            } else {
-                "Your application is still a draft."
-            },
-            completed = applicationCreated,
-            active = status == "DRAFT"
-        )
-
-        StatusStep(
-            icon = Icons.Outlined.FactCheck,
-            title = "Admin Verification",
-            subtitle = when {
-                approved -> "Demo approval completed."
-                rejected -> "Demo review resulted in rejection."
-                applicationCreated -> "Waiting for demo review."
-                else -> "Starts after application submission."
-            },
-            completed = reviewComplete,
-            active = applicationCreated && !reviewComplete,
-            isLast = true
-        )
-
         if (rejected && application.rejectionReason.isNotBlank()) {
-            Spacer(Modifier.height(20.dp))
-
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFFFFE4E1)
-                ),
-                shape = RoundedCornerShape(14.dp)
-            ) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE4E1))) {
                 Column(Modifier.padding(16.dp)) {
-                    Text(
-                        "Reason for rejection",
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFB91C1C)
-                    )
+                    Text("Reason for rejection", color = Color(0xFFB91C1C), fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        application.rejectionReason,
-                        color = StatusText,
-                        fontSize = 14.sp
-                    )
+                    Text(application.rejectionReason, color = Color(0xFF334155))
                 }
             }
+        }
+
+        if (errorMessage != null) {
+            Text(errorMessage, color = Color(0xFFB91C1C), fontSize = 13.sp)
         }
 
         Spacer(Modifier.weight(1f))
-
         Text(
-            text = "Demo status only. No real admin review or account approval has occurred.",
-            color = StatusSecondary,
+            "Application status is synchronized with your Firebase account. Uploaded identity documents are not part of this workflow.",
+            color = Color(0xFF64748B),
             fontSize = 12.sp,
             lineHeight = 18.sp
         )
-
-        Spacer(Modifier.height(16.dp))
-
-        OutlinedButton(
-            onClick = onOpenAdminDemo,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Icon(
-                Icons.Outlined.AdminPanelSettings,
-                contentDescription = null
-            )
-            Spacer(Modifier.width(8.dp))
-            Text("Open Admin Demo")
-        }
-    }
-}
-
-@Composable
-private fun StatusStep(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    completed: Boolean,
-    active: Boolean,
-    isLast: Boolean = false
-) {
-    val stepColor = when {
-        completed -> Color(0xFF10B981)
-        active -> Color(0xFFF59E0B)
-        else -> Color(0xFFCBD5E1)
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = stepColor.copy(alpha = 0.14f)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = stepColor,
-                    modifier = Modifier
-                        .padding(10.dp)
-                        .size(22.dp)
-                )
-            }
-
-            if (!isLast) {
-                Spacer(
-                    Modifier
-                        .width(2.dp)
-                        .height(35.dp)
-                        .background(Color(0xFFCBD5E1))
-                )
-            }
-        }
-
-        Spacer(Modifier.width(14.dp))
-
-        Column(modifier = Modifier.padding(top = 4.dp)) {
-            Text(
-                title,
-                fontWeight = FontWeight.SemiBold,
-                color = StatusText
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                subtitle,
-                fontSize = 12.sp,
-                color = StatusSecondary
-            )
-        }
     }
 }

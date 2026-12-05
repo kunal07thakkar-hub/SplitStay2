@@ -27,6 +27,10 @@ object RentCycleCalculator {
 
         val moveIn = parseDate(booking.moveInDate) ?: return emptyList()
         val knownFinalStayDate = resolveFinalStayDate(booking)
+        // A completed booking without a recorded final occupied date must not
+        // generate more rent. Leave legacy records untouched for manual review.
+        if (booking.status == "COMPLETED" && knownFinalStayDate == null) return emptyList()
+
         val currentMonth = YearMonth.from(throughDate)
         val currentMonthEnd = currentMonth.atEndOfMonth()
 
@@ -108,15 +112,12 @@ object RentCycleCalculator {
         val actualVacated = parseDate(booking.actualVacatedDate)
         if (actualVacated != null) return actualVacated
 
-        val approvedMoveOut = parseDate(booking.approvedMoveOutDate)
-        if (approvedMoveOut != null) return approvedMoveOut
-
         if (booking.status == "COMPLETED") {
             val bedAvailable = parseDate(booking.bedAvailableFrom)
-            return bedAvailable?.minusDays(1)
+            if (bedAvailable != null) return bedAvailable.minusDays(1)
         }
 
-        return null
+        return parseDate(booking.approvedMoveOutDate)
     }
 
     private fun parseDate(value: String): LocalDate? =

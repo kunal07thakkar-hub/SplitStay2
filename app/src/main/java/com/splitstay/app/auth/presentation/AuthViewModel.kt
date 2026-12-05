@@ -36,6 +36,7 @@ sealed interface AuthUiState {
     data object OwnerKycRequired : AuthUiState
     data object OwnerPendingApproval : AuthUiState
     data object OwnerProfileReady : AuthUiState
+    data object AdminReady : AuthUiState
     data class Error(val message: String) : AuthUiState
 }
 
@@ -443,12 +444,16 @@ class AuthViewModel(
                         AuthUiState.OwnerKycRequired
 
                     profile.role == "OWNER" &&
-                            profile.accountStatus == "PENDING_APPROVAL" ->
+                            profile.accountStatus in listOf("PENDING_APPROVAL", "REJECTED") ->
                         AuthUiState.OwnerPendingApproval
 
                     profile.role == "OWNER" &&
                             profile.accountStatus == "APPROVED" ->
                         AuthUiState.OwnerProfileReady
+
+                    profile.role == "ADMIN" &&
+                            profile.accountStatus == "ACTIVE" ->
+                        AuthUiState.AdminReady
 
                     else -> AuthUiState.Error(
                         "Your account is not currently active."

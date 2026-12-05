@@ -113,6 +113,53 @@ class RoomBedRepository(
             .document(roomId)
             .collection("beds")
 
+    /**
+     * Backfill the counter for rooms created before bedCount was introduced.
+     * Bed creation/deletion refuses to proceed until this migration completes,
+     * so the query result cannot race with another app-managed bed mutation.
+     */
+    private suspend fun ensureRoomBedCount(
+        propertyId: String,
+        roomId: String,
+        ownerUid: String
+    ) {
+        val roomRef = roomsCollection(propertyId).document(roomId)
+        val room = roomRef.get().await()
+        if (!room.exists() || room.getString("ownerUid") != ownerUid) {
+            throw IllegalStateException("Room not found or not owned by you.")
+        }
+
+        val hasCounter = room.getLong("bedCount") != null &&
+            room.get("lastBedMutation") is Map<*, *>
+        if (hasCounter) return
+
+        // Count every document in the owned room, including legacy records
+        // that may be missing ownerUid. Never migrate an incomplete count.
+        val existingBeds = bedsCollection(propertyId, roomId)
+            .get()
+            .await()
+        val count = existingBeds.size()
+
+        firestore.runTransaction { transaction ->
+            val current = transaction.get(roomRef)
+            if (!current.exists() || current.getString("ownerUid") != ownerUid) {
+                throw IllegalStateException("Room not found or not owned by you.")
+            }
+            val currentHasCounter = current.getLong("bedCount") != null &&
+                current.get("lastBedMutation") is Map<*, *>
+            if (!currentHasCounter) {
+                transaction.update(
+                    roomRef,
+                    mapOf(
+                        "bedCount" to count,
+                        "lastBedMutation" to mapOf("type" to "NONE", "bedId" to ""),
+                        "updatedAt" to Timestamp.now()
+                    )
+                )
+            }
+        }.await()
+    }
+
     /*
      * LAZY BED RELEASE
      *
@@ -266,7 +313,8 @@ class RoomBedRepository(
             floor = doc.getString("floor").orEmpty(),
             roomType = doc.getString("roomType").orEmpty(),
             capacity = (doc.getLong("capacity") ?: 1L).toInt(),
-            description = doc.getString("description").orEmpty()
+            description = doc.getString("description").orEmpty(),
+            bedCount = (doc.getLong("bedCount") ?: 0L).toInt()
         )
 
     private fun mapBed(
@@ -499,6 +547,8 @@ class RoomBedRepository(
                     "roomType" to draft.roomType.trim(),
                     "capacity" to draft.capacity,
                     "description" to draft.description.trim(),
+                    "bedCount" to 0,
+                    "lastBedMutation" to mapOf("type" to "NONE", "bedId" to ""),
                     "createdAt" to now,
                     "updatedAt" to now
                 )
@@ -520,6 +570,7 @@ class RoomBedRepository(
         require(room.id.isNotBlank()) {
             "Invalid room."
         }
+        ensureRoomBedCount(propertyId, room.id, uid)
 
         require(draft.capacity > 0) {
             "Room capacity must be at least 1."
@@ -538,6 +589,11 @@ class RoomBedRepository(
                 throw IllegalStateException(
                     "Room not found or not owned by you."
                 )
+            }
+
+            val bedCount = (existing.getLong("bedCount") ?: 0L).toInt()
+            require(draft.capacity >= bedCount) {
+                "Room capacity cannot be lower than its current number of beds."
             }
 
             transaction.update(
@@ -564,33 +620,18 @@ class RoomBedRepository(
         roomId: String
     ) {
         val uid = verifyOwner(propertyId)
+        ensureRoomBedCount(propertyId, roomId, uid)
 
-        val roomRef = roomsCollection(propertyId)
-            .document(roomId)
-
-        val beds = roomRef.collection("beds")
-            .whereEqualTo("ownerUid", uid)
-            .get()
-            .await()
-
-        if (!beds.isEmpty) {
-            throw IllegalStateException(
-                "Remove all beds from this room before deleting it."
-            )
-        }
-
+        val roomRef = roomsCollection(propertyId).document(roomId)
         firestore.runTransaction { transaction ->
-
             val room = transaction.get(roomRef)
-
-            if (!room.exists() ||
-                room.getString("ownerUid") != uid
-            ) {
-                throw IllegalStateException(
-                    "Room not found or not owned by you."
-                )
+            if (!room.exists() || room.getString("ownerUid") != uid) {
+                throw IllegalStateException("Room not found or not owned by you.")
             }
-
+            val bedCount = (room.getLong("bedCount") ?: 0L).toInt()
+            if (bedCount != 0) {
+                throw IllegalStateException("Remove all beds from this room before deleting it.")
+            }
             transaction.delete(roomRef)
             true
         }.await()
@@ -606,45 +647,39 @@ class RoomBedRepository(
         draft: BedDraft
     ) {
         val uid = verifyOwner(propertyId)
+        ensureRoomBedCount(propertyId, roomId, uid)
 
         val bedId = safeDocumentId(draft.bedNumber)
+        require(bedId.isNotBlank()) { "Enter a valid bed number." }
+        require(draft.monthlyRent >= 0) { "Rent cannot be negative." }
 
-        require(bedId.isNotBlank()) {
-            "Enter a valid bed number."
-        }
-
-        require(draft.monthlyRent >= 0) {
-            "Rent cannot be negative."
-        }
-
-        val roomRef = roomsCollection(propertyId)
-            .document(roomId)
-
-        val bedRef = bedsCollection(propertyId, roomId)
-            .document(bedId)
+        val roomRef = roomsCollection(propertyId).document(roomId)
+        val bedRef = bedsCollection(propertyId, roomId).document(bedId)
 
         firestore.runTransaction { transaction ->
-
             val room = transaction.get(roomRef)
-
-            if (!room.exists() ||
-                room.getString("ownerUid") != uid
-            ) {
-                throw IllegalStateException(
-                    "Room not found or not owned by you."
-                )
-            }
-
             val existing = transaction.get(bedRef)
-
+            if (!room.exists() || room.getString("ownerUid") != uid) {
+                throw IllegalStateException("Room not found or not owned by you.")
+            }
             if (existing.exists()) {
-                throw IllegalStateException(
-                    "This bed number already exists."
-                )
+                throw IllegalStateException("This bed number already exists.")
+            }
+            val bedCount = (room.getLong("bedCount") ?: 0L).toInt()
+            val capacity = (room.getLong("capacity") ?: 1L).toInt()
+            if (bedCount >= capacity) {
+                throw IllegalStateException("Room capacity is full. Increase room capacity before adding another bed.")
             }
 
             val now = Timestamp.now()
-
+            transaction.update(
+                roomRef,
+                mapOf(
+                    "bedCount" to bedCount + 1,
+                    "lastBedMutation" to mapOf("type" to "ADD", "bedId" to bedId),
+                    "updatedAt" to now
+                )
+            )
             transaction.set(
                 bedRef,
                 mapOf(
@@ -658,7 +693,6 @@ class RoomBedRepository(
                     "updatedAt" to now
                 )
             )
-
             true
         }.await()
     }
@@ -738,35 +772,40 @@ class RoomBedRepository(
         bedId: String
     ) {
         val uid = verifyOwner(propertyId)
+        ensureRoomBedCount(propertyId, roomId, uid)
 
-        val bedRef = bedsCollection(propertyId, roomId)
-            .document(bedId)
+        val roomRef = roomsCollection(propertyId).document(roomId)
+        val bedRef = bedsCollection(propertyId, roomId).document(bedId)
 
         firestore.runTransaction { transaction ->
-
+            val room = transaction.get(roomRef)
             val bed = transaction.get(bedRef)
-
-            if (!bed.exists() ||
-                bed.getString("ownerUid") != uid
-            ) {
-                throw IllegalStateException(
-                    "Bed not found or not owned by you."
-                )
+            if (!room.exists() || room.getString("ownerUid") != uid || !bed.exists() || bed.getString("ownerUid") != uid) {
+                throw IllegalStateException("Bed or room not found or not owned by you.")
             }
-
             val status = bed.getString("status").orEmpty()
-
-            val activeBookingId =
-                bed.getString("activeBookingId").orEmpty()
-
+            val activeBookingId = bed.getString("activeBookingId").orEmpty()
+            val lockedByStudentId = bed.getString("lockedByStudentId").orEmpty()
             if (status != BedStatus.AVAILABLE.name ||
-                activeBookingId.isNotBlank()
+                activeBookingId.isNotBlank() ||
+                lockedByStudentId.isNotBlank()
             ) {
-                throw IllegalStateException(
-                    "Only an available bed with no active booking can be deleted."
-                )
+                throw IllegalStateException("Only an available bed with no active booking can be deleted.")
+            }
+            val bedCount = (room.getLong("bedCount") ?: 0L).toInt()
+            if (bedCount <= 0) {
+                throw IllegalStateException("Room bed counter is inconsistent. Refresh the room and try again.")
             }
 
+            val now = Timestamp.now()
+            transaction.update(
+                roomRef,
+                mapOf(
+                    "bedCount" to bedCount - 1,
+                    "lastBedMutation" to mapOf("type" to "DELETE", "bedId" to bedId),
+                    "updatedAt" to now
+                )
+            )
             transaction.delete(bedRef)
             true
         }.await()

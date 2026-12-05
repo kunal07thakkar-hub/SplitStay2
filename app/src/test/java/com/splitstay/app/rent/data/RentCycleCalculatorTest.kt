@@ -182,4 +182,63 @@ class RentCycleCalculatorTest {
             ).isEmpty()
         )
     }
+
+    @Test
+    fun completedBookingWithoutFinalStayDateDoesNotGenerateMoreRent() {
+        val booking = Booking(
+            monthlyRent = 10_000.0,
+            moveInDate = "2026-12-15",
+            status = "COMPLETED",
+            tokenPaymentStatus = "VERIFIED"
+        )
+
+        assertTrue(
+            RentCycleCalculator.calculateCycles(
+                booking = booking,
+                throughDate = LocalDate.parse("2027-01-31")
+            ).isEmpty()
+        )
+    }
+
+    @Test
+    fun completedBookingUsesActualVacatedDateBeforeApprovedMoveOutDate() {
+        val booking = Booking(
+            monthlyRent = 10_000.0,
+            moveInDate = "2026-12-15",
+            approvedMoveOutDate = "2027-01-20",
+            actualVacatedDate = "2027-01-10",
+            bedAvailableFrom = "2027-01-11",
+            status = "COMPLETED",
+            tokenPaymentStatus = "VERIFIED"
+        )
+
+        val cycles = RentCycleCalculator.calculateCycles(
+            booking = booking,
+            throughDate = LocalDate.parse("2027-01-31")
+        )
+
+        assertEquals("2027-01-10", cycles.last().periodEnd)
+        assertEquals(3_225.81, cycles.last().amountDue, 0.001)
+    }
+
+    @Test
+    fun completedBookingUsesBedAvailabilityBeforeApprovedMoveOutWhenActualDateIsMissing() {
+        val booking = Booking(
+            monthlyRent = 10_000.0,
+            moveInDate = "2026-12-15",
+            approvedMoveOutDate = "2027-01-20",
+            bedAvailableFrom = "2027-01-11",
+            status = "COMPLETED",
+            tokenPaymentStatus = "VERIFIED"
+        )
+
+        val cycles = RentCycleCalculator.calculateCycles(
+            booking = booking,
+            throughDate = LocalDate.parse("2027-01-31")
+        )
+
+        assertEquals("2027-01-10", cycles.last().periodEnd)
+        assertEquals(3_225.81, cycles.last().amountDue, 0.001)
+    }
+
 }

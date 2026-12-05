@@ -186,7 +186,11 @@ class FirestoreUserRepository(
 
         val profile = data.toUserProfile(uid)
 
-        syncPublicProfile(profile)
+        // Admin accounts are provisioned manually and do not need a public
+        // chat profile. Public profiles remain limited to students and owners.
+        if (profile.role != "ADMIN") {
+            syncPublicProfile(profile)
+        }
 
         return profile
     }

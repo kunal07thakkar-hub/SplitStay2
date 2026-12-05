@@ -37,6 +37,7 @@ import com.splitstay.app.booking.data.BookingRepository
 import com.splitstay.app.booking.presentation.BedInquiryChatScreen
 import com.splitstay.app.booking.presentation.BookingViewModel
 import com.splitstay.app.booking.presentation.BookingViewModelFactory
+import com.splitstay.app.kyc.data.KycRepository
 import com.splitstay.app.kyc.data.LocalKycRepository
 import com.splitstay.app.kyc.presentation.KycViewModel
 import com.splitstay.app.kyc.presentation.KycViewModelFactory
@@ -57,7 +58,10 @@ fun AppNavigation(internetAvailable: Boolean) {
     val context = LocalContext.current
 
     val kycViewModel: KycViewModel = viewModel(
-        factory = KycViewModelFactory(LocalKycRepository(context.applicationContext))
+        factory = KycViewModelFactory(
+            localRepository = LocalKycRepository(context.applicationContext),
+            cloudRepository = KycRepository(firestore = FirebaseFirestore.getInstance(), auth = FirebaseAuth.getInstance())
+        )
     )
     val authViewModel: AuthViewModel = viewModel(factory = AuthViewModelFactory())
 
@@ -110,12 +114,19 @@ fun AppNavigation(internetAvailable: Boolean) {
         }
 
         composable<AdminDashboard> {
-            val application by kycViewModel.application.collectAsState()
+            val applications by kycViewModel.pendingApplications.collectAsState()
+            val isLoading by kycViewModel.isLoading.collectAsState()
+            val errorMessage by kycViewModel.errorMessage.collectAsState()
+            LaunchedEffect(Unit) { kycViewModel.observePendingApplications() }
             AdminReviewDashboardScreen(
-                application = application,
-                onApprove = { kycViewModel.updateDemoStatus("APPROVED") },
-                onReject = { reason ->
-                    kycViewModel.updateDemoStatus(status = "REJECTED", reason = reason)
+                applications = applications,
+                isLoading = isLoading,
+                errorMessage = errorMessage,
+                onApprove = { ownerId ->
+                    kycViewModel.reviewApplication(ownerId, approved = true)
+                },
+                onReject = { ownerId, reason ->
+                    kycViewModel.reviewApplication(ownerId, approved = false, reason = reason)
                 }
             )
         }
@@ -151,6 +162,11 @@ fun AppNavigation(internetAvailable: Boolean) {
                 navController.navigate(OwnerHome) {
                     popUpTo<AuthGraph> { inclusive = true }
                 }
+            },
+            onAdminReady = {
+                navController.navigate(AdminDashboard) {
+                    popUpTo<AuthGraph> { inclusive = true }
+                }
             }
         )
 
@@ -162,6 +178,9 @@ fun AppNavigation(internetAvailable: Boolean) {
                         popUpTo<AuthGraph> { inclusive = true }
                     }
                     AuthUiState.OwnerKycRequired -> navController.navigate(OwnerKycRequired) {
+                        popUpTo<AuthGraph> { inclusive = true }
+                    }
+                    AuthUiState.AdminReady -> navController.navigate(AdminDashboard) {
                         popUpTo<AuthGraph> { inclusive = true }
                     }
                     else -> Unit
@@ -183,22 +202,36 @@ fun AppNavigation(internetAvailable: Boolean) {
         }
 
         composable<OwnerKycRequired> {
-            OwnerKycScreen(
-                kycViewModel = kycViewModel,
-                onSubmitKyc = {
-                    kycViewModel.submitForDemoReview(kycViewModel.application.value)
-                    navController.navigate(OwnerPendingApproval) { launchSingleTop = true }
+            val submissionComplete by kycViewModel.submissionComplete.collectAsState()
+            LaunchedEffect(submissionComplete) {
+                if (submissionComplete) {
+                    kycViewModel.clearSubmissionComplete()
+                    navController.navigate(OwnerPendingApproval) {
+                        popUpTo<OwnerKycRequired> { inclusive = true }
+                        launchSingleTop = true
+                    }
                 }
-            )
+            }
+            OwnerKycScreen(kycViewModel = kycViewModel)
         }
 
         composable<OwnerPendingApproval> {
             val application by kycViewModel.application.collectAsState()
+            val isLoading by kycViewModel.isLoading.collectAsState()
+            val errorMessage by kycViewModel.errorMessage.collectAsState()
+            LaunchedEffect(Unit) { kycViewModel.observeMyApplication() }
+            LaunchedEffect(application.status) {
+                if (application.status == "APPROVED") {
+                    navController.navigate(OwnerHome) {
+                        popUpTo<OwnerPendingApproval> { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
             OwnerApplicationStatusScreen(
                 application = application,
-                onOpenAdminDemo = {
-                    navController.navigate(AdminDashboard) { launchSingleTop = true }
-                }
+                isLoading = isLoading,
+                errorMessage = errorMessage
             )
         }
 

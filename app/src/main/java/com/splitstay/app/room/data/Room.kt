@@ -8,7 +8,8 @@ data class Room(
     val floor: String = "",
     val roomType: String = "",
     val capacity: Int = 1,
-    val description: String = ""
+    val description: String = "",
+    val bedCount: Int = 0
 )
 
 data class RoomDraft(

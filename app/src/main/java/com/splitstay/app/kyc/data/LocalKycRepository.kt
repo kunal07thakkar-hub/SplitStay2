@@ -11,9 +11,15 @@ class LocalKycRepository(context: Context) {
         Context.MODE_PRIVATE
     )
 
-    fun save(application: KycApplication) {
+    private fun applicationKey(uid: String?): String =
+        if (uid.isNullOrBlank()) "application_anonymous" else "application_$uid"
+
+    fun save(application: KycApplication, uid: String?) {
         val json = JSONObject().apply {
+            put("ownerId", application.ownerId)
             put("ownerName", application.ownerName)
+            put("email", application.email)
+            put("phoneNumber", application.phoneNumber)
             put("propertyName", application.propertyName)
             put("propertyType", application.propertyType)
             put("propertyAddress", application.propertyAddress)
@@ -27,19 +33,22 @@ class LocalKycRepository(context: Context) {
         }
 
         preferences.edit()
-            .putString("application", json.toString())
+            .putString(applicationKey(uid), json.toString())
             .apply()
     }
 
-    fun get(): KycApplication? {
-        val saved = preferences.getString("application", null)
+    fun get(uid: String?): KycApplication? {
+        val saved = preferences.getString(applicationKey(uid), null)
             ?: return null
 
         return try {
             val json = JSONObject(saved)
 
             KycApplication(
+                ownerId = json.optString("ownerId"),
                 ownerName = json.optString("ownerName"),
+                email = json.optString("email"),
+                phoneNumber = json.optString("phoneNumber"),
                 propertyName = json.optString("propertyName"),
                 propertyType = json.optString("propertyType", "PG"),
                 propertyAddress = json.optString("propertyAddress"),
@@ -56,18 +65,8 @@ class LocalKycRepository(context: Context) {
         }
     }
 
-    fun updateStatus(status: String, reason: String = "") {
-        val current = get() ?: return
 
-        save(
-            current.copy(
-                status = status,
-                rejectionReason = reason
-            )
-        )
-    }
-
-    fun clear() {
-        preferences.edit().clear().apply()
+    fun clear(uid: String?) {
+        preferences.edit().remove(applicationKey(uid)).apply()
     }
 }

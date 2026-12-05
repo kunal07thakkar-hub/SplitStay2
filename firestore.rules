@@ -48,21 +48,17 @@ service cloud.firestore {
         && get(userPath(request.auth.uid)).data.role == "OWNER"
         && get(userPath(request.auth.uid)).data.accountStatus == "APPROVED";
     }
-
-    function adminPath(uid) {
-      return /databases/$(database)/documents/admins/$(uid);
-    }
-
     function ownerApplicationPath(uid) {
       return /databases/$(database)/documents/ownerApplications/$(uid);
     }
 
-    // Admin membership is provisioned manually by the project owner in
-    // Firestore Console. Client writes to /admins are always denied.
+    // Admin profiles are provisioned manually in Firebase Console.
+    // Client registration rules never permit the ADMIN role.
     function isAdmin() {
       return verifiedUser()
-        && exists(adminPath(request.auth.uid))
-        && get(adminPath(request.auth.uid)).data.enabled == true;
+        && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.role == "ADMIN"
+        && get(userPath(request.auth.uid)).data.accountStatus == "ACTIVE";
     }
 
     function approvedOwnerUid(uid) {
@@ -1136,17 +1132,14 @@ function validBedRelease(propertyId, roomId, bedId) {
           "createdAt", "updatedAt"
         ]);
 
-      // Owners may move from KYC-required to pending review only in
-      // the same atomic write that creates their application. Only an
-      // administrator may approve or reject an owner account.
+      // Owners may submit only with an atomic owner-application write.
       allow update: if (
         verifiedUser()
         && request.auth.uid == userId
         && resource.data.role == "OWNER"
         && resource.data.accountStatus == "PENDING_KYC"
         && request.resource.data.accountStatus == "PENDING_APPROVAL"
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(["accountStatus"])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["accountStatus"])
         && existsAfter(ownerApplicationPath(userId))
         && getAfter(ownerApplicationPath(userId)).data.ownerId == userId
         && getAfter(ownerApplicationPath(userId)).data.status == "PENDING_REVIEW"
@@ -1155,8 +1148,7 @@ function validBedRelease(propertyId, roomId, bedId) {
         && resource.data.role == "OWNER"
         && request.resource.data.role == "OWNER"
         && request.resource.data.accountStatus in ["APPROVED", "REJECTED"]
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(["accountStatus"])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["accountStatus"])
       );
 
       allow delete: if false;
@@ -1216,11 +1208,64 @@ function validBedRelease(propertyId, roomId, bedId) {
       // -------------------------------------------------------
 
       match /rooms/{roomId} {
+        function roomBedPath(bedId) {
+          return /databases/$(database)/documents/properties/$(propertyId)/rooms/$(roomId)/beds/$(bedId);
+        }
+
+        function validRoomBedCounterMigration() {
+          return ownsRoom(propertyId, roomId)
+            && !resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+            && request.resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+            && request.resource.data.bedCount is int
+            && request.resource.data.bedCount >= 0
+            && request.resource.data.lastBedMutation is map
+            && request.resource.data.lastBedMutation.type == "NONE"
+            && request.resource.data.lastBedMutation.bedId == ""
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["bedCount", "lastBedMutation", "updatedAt"])
+            && request.resource.data.updatedAt is timestamp;
+        }
+
+        function validRoomBedCountIncrement() {
+          return ownsRoom(propertyId, roomId)
+            && resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+            && resource.data.bedCount is int
+            && request.resource.data.bedCount == resource.data.bedCount + 1
+            && request.resource.data.bedCount <= resource.data.capacity
+            && request.resource.data.lastBedMutation is map
+            && request.resource.data.lastBedMutation.keys().hasAll(["type", "bedId"])
+            && request.resource.data.lastBedMutation.type == "ADD"
+            && request.resource.data.lastBedMutation.bedId is string
+            && request.resource.data.lastBedMutation.bedId.size() > 0
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["bedCount", "lastBedMutation", "updatedAt"])
+            && !exists(roomBedPath(request.resource.data.lastBedMutation.bedId))
+            && existsAfter(roomBedPath(request.resource.data.lastBedMutation.bedId))
+            && getAfter(roomBedPath(request.resource.data.lastBedMutation.bedId)).data.ownerUid == request.auth.uid
+            && request.resource.data.updatedAt is timestamp;
+        }
+
+        function validRoomBedCountDecrement() {
+          return ownsRoom(propertyId, roomId)
+            && resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+            && resource.data.bedCount is int
+            && resource.data.bedCount > 0
+            && request.resource.data.bedCount == resource.data.bedCount - 1
+            && request.resource.data.lastBedMutation is map
+            && request.resource.data.lastBedMutation.keys().hasAll(["type", "bedId"])
+            && request.resource.data.lastBedMutation.type == "DELETE"
+            && request.resource.data.lastBedMutation.bedId is string
+            && request.resource.data.lastBedMutation.bedId.size() > 0
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["bedCount", "lastBedMutation", "updatedAt"])
+            && exists(roomBedPath(request.resource.data.lastBedMutation.bedId))
+            && get(roomBedPath(request.resource.data.lastBedMutation.bedId)).data.ownerUid == request.auth.uid
+            && get(roomBedPath(request.resource.data.lastBedMutation.bedId)).data.status == "AVAILABLE"
+            && !("activeBookingId" in get(roomBedPath(request.resource.data.lastBedMutation.bedId)).data)
+            && !("lockedByStudentId" in get(roomBedPath(request.resource.data.lastBedMutation.bedId)).data)
+            && !existsAfter(roomBedPath(request.resource.data.lastBedMutation.bedId))
+            && request.resource.data.updatedAt is timestamp;
+        }
+
         allow read: if ownsProperty(propertyId)
-          || (
-            activeStudent()
-            && propertyIsApproved(propertyId)
-          );
+          || (activeStudent() && propertyIsApproved(propertyId));
 
         allow create: if ownsProperty(propertyId)
           && request.resource.data.ownerUid == request.auth.uid
@@ -1230,22 +1275,35 @@ function validBedRelease(propertyId, roomId, bedId) {
           && request.resource.data.capacity is int
           && request.resource.data.capacity > 0
           && request.resource.data.description is string
+          && request.resource.data.bedCount == 0
+          && request.resource.data.lastBedMutation is map
+          && request.resource.data.lastBedMutation.type == "NONE"
+          && request.resource.data.lastBedMutation.bedId == ""
           && request.resource.data.keys().hasOnly([
-            "ownerUid", "roomNumber", "floor", "roomType",
-            "capacity", "description", "createdAt", "updatedAt"
+            "ownerUid", "roomNumber", "floor", "roomType", "capacity",
+            "description", "bedCount", "lastBedMutation", "createdAt", "updatedAt"
           ]);
 
-        allow update: if ownsRoom(propertyId, roomId)
+        allow update: if (
+          ownsRoom(propertyId, roomId)
+          && resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+          && request.resource.data.bedCount == resource.data.bedCount
+          && request.resource.data.lastBedMutation == resource.data.lastBedMutation
           && request.resource.data.ownerUid == resource.data.ownerUid
           && request.resource.data.roomNumber == resource.data.roomNumber
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             "floor", "roomType", "capacity", "description", "updatedAt"
           ])
           && request.resource.data.capacity is int
-          && request.resource.data.capacity > 0;
+          && request.resource.data.capacity > 0
+          && request.resource.data.capacity >= resource.data.bedCount
+        ) || validRoomBedCounterMigration()
+          || validRoomBedCountIncrement()
+          || validRoomBedCountDecrement();
 
-        allow delete: if ownsRoom(propertyId, roomId);
-
+        allow delete: if ownsRoom(propertyId, roomId)
+          && resource.data.bedCount is int
+          && resource.data.bedCount == 0;
 
         // BEDS
         // -----------------------------------------------------
@@ -1265,6 +1323,13 @@ function validBedRelease(propertyId, roomId, bedId) {
             && request.resource.data.monthlyRent >= 0
             && request.resource.data.expectedAvailableDate == ""
             && request.resource.data.expectedAvailableAt == null
+            && get(roomPath(propertyId, roomId)).data.bedCount is int
+            && getAfter(roomPath(propertyId, roomId)).data.bedCount
+              == get(roomPath(propertyId, roomId)).data.bedCount + 1
+            && getAfter(roomPath(propertyId, roomId)).data.bedCount
+              <= get(roomPath(propertyId, roomId)).data.capacity
+            && getAfter(roomPath(propertyId, roomId)).data.lastBedMutation.type == "ADD"
+            && getAfter(roomPath(propertyId, roomId)).data.lastBedMutation.bedId == bedId
             && request.resource.data.keys().hasOnly([
               "ownerUid", "bedNumber", "status", "monthlyRent",
               "expectedAvailableDate", "expectedAvailableAt",
@@ -1389,9 +1454,27 @@ allow update: if
 
           allow delete: if ownsBed(propertyId, roomId, bedId)
             && resource.data.status == "AVAILABLE"
-            && !("activeBookingId" in resource.data);
+            && !("activeBookingId" in resource.data)
+            && !("lockedByStudentId" in resource.data)
+            && get(roomPath(propertyId, roomId)).data.bedCount is int
+            && getAfter(roomPath(propertyId, roomId)).data.bedCount
+              == get(roomPath(propertyId, roomId)).data.bedCount - 1
+            && getAfter(roomPath(propertyId, roomId)).data.lastBedMutation.type == "DELETE"
+            && getAfter(roomPath(propertyId, roomId)).data.lastBedMutation.bedId == bedId;
         }
       }
+    }
+
+    // Collection-group reads need a recursive match. Keep the same
+    // student/owner scoping as the nested booking rent-cycle rule.
+    match /{path=**}/rentCycles/{cycleId} {
+      allow read: if (
+        activeStudent()
+        && resource.data.studentId == request.auth.uid
+      ) || (
+        approvedOwner()
+        && resource.data.ownerId == request.auth.uid
+      );
     }
 
     // ---------------------------------------------------------
@@ -1955,41 +2038,28 @@ allow update: if
       allow read, write: if false;
     }
 
-    // ---------------------------------------------------------
     // OWNER KYC APPLICATIONS
-    // ---------------------------------------------------------
-
-    match /admins/{adminId} {
-      // Admin membership is provisioned out-of-band by the project owner.
-      allow get: if verifiedUser() && request.auth.uid == adminId;
-      allow list, create, update, delete: if false;
-    }
-
     match /ownerApplications/{applicationId} {
       allow get: if verifiedUser()
         && (resource.data.ownerId == request.auth.uid || isAdmin());
       allow list: if isAdmin();
 
-      // The owner submits non-document metadata and changes their own
-      // profile to PENDING_APPROVAL in the same atomic batch.
       allow create: if verifiedUser()
         && request.auth.uid == applicationId
         && exists(userPath(request.auth.uid))
         && get(userPath(request.auth.uid)).data.role == "OWNER"
         && get(userPath(request.auth.uid)).data.accountStatus == "PENDING_KYC"
         && request.resource.data.keys().hasAll([
-          "ownerId", "ownerName", "email", "phoneNumber",
-          "propertyName", "propertyType", "propertyAddress", "city",
-          "pincode", "identityType", "identityDocumentSelected",
-          "propertyPhotoCount", "status", "rejectionReason",
-          "submittedAt", "updatedAt"
+          "ownerId", "ownerName", "email", "phoneNumber", "propertyName",
+          "propertyType", "propertyAddress", "city", "pincode", "identityType",
+          "identityDocumentSelected", "propertyPhotoCount", "status",
+          "rejectionReason", "submittedAt", "updatedAt"
         ])
         && request.resource.data.keys().hasOnly([
-          "ownerId", "ownerName", "email", "phoneNumber",
-          "propertyName", "propertyType", "propertyAddress", "city",
-          "pincode", "identityType", "identityDocumentSelected",
-          "propertyPhotoCount", "status", "rejectionReason",
-          "submittedAt", "updatedAt"
+          "ownerId", "ownerName", "email", "phoneNumber", "propertyName",
+          "propertyType", "propertyAddress", "city", "pincode", "identityType",
+          "identityDocumentSelected", "propertyPhotoCount", "status",
+          "rejectionReason", "submittedAt", "updatedAt"
         ])
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerName is string
@@ -2006,71 +2076,7 @@ allow update: if
         && request.resource.data.city is string
         && request.resource.data.city.size() > 1
         && request.resource.data.pincode is string
-        && request.resource.data.pincode.matches('^[0-9]{6}
-    match /staySettings/{propertyId} {
-      allow read: if verifiedUser();
-
-      allow create, update: if ownsProperty(propertyId)
-        && request.resource.data.ownerUid == request.auth.uid;
-
-      allow delete: if false;
-    }
-
-    match /bedSchedules/{scheduleId} {
-      allow read: if activeStudent() || approvedOwner();
-
-      allow create, update: if approvedOwner()
-        && request.resource.data.ownerId == request.auth.uid;
-
-      allow delete: if false;
-    }
-
-    // No reservations collection: SplitStay does not use reservations.
-
-    // ---------------------------------------------------------
-    // PUBLIC USER PROFILES - PRIVATE CHAT DISPLAY NAMES
-    // ---------------------------------------------------------
-
-    match /publicProfiles/{userId} {
-      // Signed-in, email-verified users can read public profile names.
-      allow read: if verifiedUser();
-
-      // Users can create only their own public profile.
-      allow create: if verifiedUser()
-        && request.auth.uid == userId
-        && request.resource.data.keys().hasAll([
-          "uid", "fullName", "role"
-        ])
-        && request.resource.data.keys().hasOnly([
-          "uid", "fullName", "role"
-        ])
-        && request.resource.data.uid == userId
-        && request.resource.data.fullName is string
-        && request.resource.data.fullName.size() > 0
-        && request.resource.data.role in ["STUDENT", "OWNER"];
-
-      // Users can update only their own name.
-      allow update: if verifiedUser()
-        && request.auth.uid == userId
-        && request.resource.data.diff(resource.data)
-          .affectedKeys().hasOnly(["fullName"])
-        && request.resource.data.fullName is string
-        && request.resource.data.fullName.size() > 0
-        && request.resource.data.uid == resource.data.uid
-        && request.resource.data.role == resource.data.role;
-
-      allow delete: if false;
-    }
-
-    // ---------------------------------------------------------
-    // DEFAULT DENY
-    // ---------------------------------------------------------
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-})
+        && request.resource.data.pincode.matches("^[0-9]{6}$")
         && request.resource.data.identityType in ["PAN Card", "Aadhaar"]
         && request.resource.data.identityDocumentSelected == true
         && request.resource.data.propertyPhotoCount is int
@@ -2080,33 +2086,28 @@ allow update: if
         && request.resource.data.rejectionReason == ""
         && request.resource.data.submittedAt == request.time
         && request.resource.data.updatedAt == request.time
-        && getAfter(userPath(request.auth.uid)).data.accountStatus
-          == "PENDING_APPROVAL";
+        && getAfter(userPath(request.auth.uid)).data.accountStatus == "PENDING_APPROVAL";
 
-      // Only an enabled administrator can review. The owner profile and
-      // application status must change together to prevent split states.
       allow update: if isAdmin()
         && resource.data.status == "PENDING_REVIEW"
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.status in ["APPROVED", "REJECTED"]
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(["status", "rejectionReason", "reviewedAt", "reviewedBy", "updatedAt"])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status", "rejectionReason", "reviewedAt", "reviewedBy", "updatedAt"
+        ])
         && request.resource.data.reviewedAt == request.time
         && request.resource.data.updatedAt == request.time
         && request.resource.data.reviewedBy == request.auth.uid
         && (
-          (
-            request.resource.data.status == "APPROVED"
+          (request.resource.data.status == "APPROVED"
             && request.resource.data.rejectionReason == ""
-            && getAfter(userPath(resource.data.ownerId)).data.accountStatus == "APPROVED"
-          )
-          || (
-            request.resource.data.status == "REJECTED"
+            && getAfter(userPath(resource.data.ownerId)).data.accountStatus == "APPROVED")
+          ||
+          (request.resource.data.status == "REJECTED"
             && request.resource.data.rejectionReason is string
             && request.resource.data.rejectionReason.size() >= 3
             && request.resource.data.rejectionReason.size() <= 300
-            && getAfter(userPath(resource.data.ownerId)).data.accountStatus == "REJECTED"
-          )
+            && getAfter(userPath(resource.data.ownerId)).data.accountStatus == "REJECTED")
         );
 
       allow delete: if false;

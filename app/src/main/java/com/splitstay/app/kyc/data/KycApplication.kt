@@ -1,8 +1,10 @@
-
 package com.splitstay.app.kyc.data
 
 data class KycApplication(
+    val ownerId: String = "",
     val ownerName: String = "",
+    val email: String = "",
+    val phoneNumber: String = "",
     val propertyName: String = "",
     val propertyType: String = "PG",
     val propertyAddress: String = "",

@@ -19,7 +19,8 @@ fun NavGraphBuilder.authNavGraph(
     onStudentReady: () -> Unit,
     onOwnerKycRequired: () -> Unit,
     onOwnerPendingApproval: () -> Unit,
-    onOwnerReady: () -> Unit
+    onOwnerReady: () -> Unit,
+    onAdminReady: () -> Unit
 ) {
     navigation<AuthGraph>(
         startDestination = StudentAuth
@@ -45,6 +46,8 @@ fun NavGraphBuilder.authNavGraph(
 
                     AuthUiState.OwnerProfileReady ->
                         onOwnerReady()
+
+                    AuthUiState.AdminReady -> onAdminReady()
 
                     else -> Unit
                 }
@@ -96,6 +99,8 @@ fun NavGraphBuilder.authNavGraph(
 
                     AuthUiState.OwnerProfileReady ->
                         onOwnerReady()
+
+                    AuthUiState.AdminReady -> onAdminReady()
 
                     else -> Unit
                 }
