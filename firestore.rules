@@ -198,6 +198,7 @@ service cloud.firestore {
         && b.lastPaymentAttemptId == ""
         && validDateString(b.moveInDate)
         && b.moveInDateAt is timestamp
+        && b.moveInDateAt > request.time
         && b.requestedMoveOutDate == ""
         && b.moveOutRequestStatus == "NONE"
         && b.approvedMoveOutDate == ""
@@ -220,26 +221,46 @@ service cloud.firestore {
 
     function validStudentBedLock(propertyId, roomId, bedId) {
       let afterBed = request.resource.data;
-      let bookingId = afterBed.activeBookingId;
-      let booking = getAfter(bookingPath(bookingId)).data;
+      let bookingId = afterBed.get("activeBookingId", "");
 
-      return activeStudent()
+      // Do not read an after-state booking until the request has supplied a
+      // valid booking ID and that booking exists in the atomic write.
+      return (
+        activeStudent()
         && resource.data.status == "AVAILABLE"
         && afterBed.status == "LOCKED"
         && afterBed.ownerUid == resource.data.ownerUid
         && afterBed.bedNumber == resource.data.bedNumber
         && afterBed.monthlyRent == resource.data.monthlyRent
-        && afterBed.activeBookingId is string
+        && bookingId is string
+        && bookingId.size() > 0
         && afterBed.lockedByStudentId == request.auth.uid
         && afterBed.diff(resource.data).affectedKeys().hasOnly([
           "status", "activeBookingId", "lockedByStudentId", "updatedAt"
         ])
-        && booking.studentId == request.auth.uid
+      ) ? (
+        existsAfter(bookingPath(bookingId))
+          ? validStudentBedLockForBooking(
+              bookingId, propertyId, roomId, bedId, resource.data.ownerUid
+            )
+          : false
+      ) : false;
+    }
+
+    function validStudentBedLockForBooking(
+      bookingId,
+      propertyId,
+      roomId,
+      bedId,
+      expectedOwnerId
+    ) {
+      let booking = getAfter(bookingPath(bookingId)).data;
+      return booking.studentId == request.auth.uid
         && booking.status == "PENDING"
         && booking.ownerDecisionStatus == "PENDING"
         && booking.tokenPaymentStatus == "NOT_STARTED"
         && bookingMatchesBed(booking, propertyId, roomId, bedId)
-        && booking.ownerId == resource.data.ownerUid;
+        && booking.ownerId == expectedOwnerId;
     }
 
     // ---------------------------------------------------------
@@ -698,6 +719,38 @@ function validBedRelease(propertyId, roomId, bedId) {
       return /databases/$(database)/documents/bookings/$(bookingId)/paymentAttempts/$(attemptId);
     }
 
+    function rentPaymentUtrClaimPath(utr) {
+      return /databases/$(database)/documents/rentPaymentUtrClaims/$(utr);
+    }
+
+    function validStudentRentPaymentUtrClaimCreate(utr) {
+      let a = request.resource.data;
+      let bookingRef = bookingPath(a.bookingId);
+      let cycleRef = /databases/$(database)/documents/bookings/$(a.bookingId)/rentCycles/$(a.cycleId);
+      let attemptRef = /databases/$(database)/documents/bookings/$(a.bookingId)/rentCycles/$(a.cycleId)/paymentAttempts/$(a.attemptId);
+      return activeStudent()
+        && a.keys().hasAll(["utr", "bookingId", "cycleId", "attemptId", "studentId", "createdAt"])
+        && a.keys().hasOnly(["utr", "bookingId", "cycleId", "attemptId", "studentId", "createdAt"])
+        && a.utr == utr
+        && utr.matches('^[A-Z0-9]{6,30}$')
+        && a.bookingId is string
+        && a.cycleId is string
+        && a.attemptId == utr
+        && a.studentId == request.auth.uid
+        && a.createdAt is timestamp
+        && exists(bookingRef)
+        && get(bookingRef).data.studentId == request.auth.uid
+        && exists(cycleRef)
+        && get(cycleRef).data.studentId == request.auth.uid
+        && existsAfter(attemptRef)
+        && getAfter(attemptRef).data.attemptId == utr
+        && getAfter(attemptRef).data.utr == utr
+        && getAfter(attemptRef).data.bookingId == a.bookingId
+        && getAfter(attemptRef).data.cycleId == a.cycleId
+        && getAfter(attemptRef).data.studentId == request.auth.uid
+        && getAfter(attemptRef).data.status == "SUBMITTED";
+    }
+
     function paymentUtrClaimPath(utr) {
       return /databases/$(database)/documents/paymentUtrClaims/$(utr);
     }
@@ -1136,6 +1189,16 @@ function validBedRelease(propertyId, roomId, bedId) {
 
     // Global, immutable claims prevent one bank UTR from being reused
     // for another booking or after a rejected token-payment attempt.
+    match /rentPaymentUtrClaims/{utr} {
+      allow read: if activeStudent()
+        && (
+          !exists(/databases/$(database)/documents/rentPaymentUtrClaims/$(utr))
+          || resource.data.studentId == request.auth.uid
+        );
+      allow create: if validStudentRentPaymentUtrClaimCreate(utr);
+      allow update, delete: if false;
+    }
+
     match /paymentUtrClaims/{utr} {
       allow read: if activeStudent()
         && (
@@ -1244,7 +1307,28 @@ function validBedRelease(propertyId, roomId, bedId) {
           "description", "monthlyRent", "createdAt"
         ]);
 
-      allow update, delete: if false;
+      // Only the approved owner may edit their own property. Ownership
+      // and creation metadata are immutable; deletion remains disabled.
+      allow update: if approvedOwner()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "propertyName", "propertyType", "genderPreference", "address",
+          "city", "pincode", "description", "monthlyRent"
+        ])
+        && request.resource.data.propertyName is string
+        && request.resource.data.propertyName.size() > 0
+        && request.resource.data.propertyType is string
+        && request.resource.data.genderPreference is string
+        && request.resource.data.address is string
+        && request.resource.data.city is string
+        && request.resource.data.pincode is string
+        && request.resource.data.description is string
+        && request.resource.data.monthlyRent is number
+        && request.resource.data.monthlyRent > 0;
+
+      allow delete: if false;
 
       // -------------------------------------------------------
       // ROOMS
@@ -1287,6 +1371,7 @@ function validBedRelease(propertyId, roomId, bedId) {
         }
 
         function validRoomBedCountDecrement() {
+          let bed = get(roomBedPath(request.resource.data.lastBedMutation.bedId)).data;
           return ownsRoom(propertyId, roomId)
             && resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
             && resource.data.bedCount is int
@@ -1299,10 +1384,10 @@ function validBedRelease(propertyId, roomId, bedId) {
             && request.resource.data.lastBedMutation.bedId.size() > 0
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["bedCount", "lastBedMutation", "updatedAt"])
             && exists(roomBedPath(request.resource.data.lastBedMutation.bedId))
-            && get(roomBedPath(request.resource.data.lastBedMutation.bedId)).data.ownerUid == request.auth.uid
-            && get(roomBedPath(request.resource.data.lastBedMutation.bedId)).data.status == "AVAILABLE"
-            && !("activeBookingId" in get(roomBedPath(request.resource.data.lastBedMutation.bedId)).data)
-            && !("lockedByStudentId" in get(roomBedPath(request.resource.data.lastBedMutation.bedId)).data)
+            && bed.ownerUid == request.auth.uid
+            && bed.status == "AVAILABLE"
+            && !("activeBookingId" in bed)
+            && !("lockedByStudentId" in bed)
             && !existsAfter(roomBedPath(request.resource.data.lastBedMutation.bedId))
             && request.resource.data.updatedAt is timestamp;
         }
@@ -1327,22 +1412,41 @@ function validBedRelease(propertyId, roomId, bedId) {
             "description", "bedCount", "lastBedMutation", "createdAt", "updatedAt"
           ]);
 
-        allow update: if (
-          ownsRoom(propertyId, roomId)
-          && resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
-          && request.resource.data.bedCount == resource.data.bedCount
-          && request.resource.data.lastBedMutation == resource.data.lastBedMutation
-          && request.resource.data.ownerUid == resource.data.ownerUid
-          && request.resource.data.roomNumber == resource.data.roomNumber
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            "floor", "roomType", "capacity", "description", "updatedAt"
-          ])
-          && request.resource.data.capacity is int
-          && request.resource.data.capacity > 0
-          && request.resource.data.capacity >= resource.data.bedCount
-        ) || validRoomBedCounterMigration()
-          || validRoomBedCountIncrement()
-          || validRoomBedCountDecrement();
+        // First route ordinary room edits away from the counter validators.
+        // The last mutation marker is intentionally retained after add/delete,
+        // so its type alone must not classify a later normal room edit.
+        allow update: if
+          !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(["bedCount", "lastBedMutation"])
+          ? (
+              ownsRoom(propertyId, roomId)
+              && resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+              && request.resource.data.ownerUid == resource.data.ownerUid
+              && request.resource.data.roomNumber == resource.data.roomNumber
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                "floor", "roomType", "capacity", "description", "updatedAt"
+              ])
+              && request.resource.data.capacity is int
+              && request.resource.data.capacity > 0
+              && request.resource.data.capacity >= resource.data.bedCount
+            )
+          : (
+              request.resource.data.lastBedMutation is map
+                ? (
+                    request.resource.data.lastBedMutation.type == "ADD"
+                      ? validRoomBedCountIncrement()
+                      : (
+                          request.resource.data.lastBedMutation.type == "DELETE"
+                            ? validRoomBedCountDecrement()
+                            : (
+                                !resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+                                  ? validRoomBedCounterMigration()
+                                  : false
+                              )
+                        )
+                  )
+                : false
+            );
 
         allow delete: if ownsRoom(propertyId, roomId)
           && resource.data.bedCount is int
@@ -1572,6 +1676,17 @@ allow update: if
 
 
   match /paymentAttempts/{attemptId} {
+        // Both parties to this booking may read its payment attempts.
+        // Students need this read for the transaction's duplicate-attempt
+        // check; owners need it to review submitted payment details.
+        allow read: if exists(bookingPath(bookingId))
+          && (
+            (activeStudent()
+              && get(bookingPath(bookingId)).data.studentId == request.auth.uid)
+            || (approvedOwner()
+              && get(bookingPath(bookingId)).data.ownerId == request.auth.uid)
+          );
+
         allow create: if validStudentPaymentAttemptCreate(bookingId, attemptId);
 
         allow update: if validOwnerPaymentAttemptUpdate(bookingId, attemptId);
@@ -1669,13 +1784,13 @@ allow update: if
           && request.resource.data.updatedAt is timestamp;
 
         function validRentPaymentCycleUpdate() {
+          let booking = get(bookingPath(bookingId)).data;
           let attemptId = request.resource.data.lastPaymentAttemptId;
           let attemptRef = rentAttemptPath(attemptId);
           return approvedOwner()
-            && exists(bookingPath(bookingId))
-            && rentBooking().ownerId == request.auth.uid
-            && rentBooking().status in ["APPROVED", "COMPLETED"]
-            && rentBooking().tokenPaymentStatus == "VERIFIED"
+            && booking.ownerId == request.auth.uid
+            && booking.status in ["APPROVED", "COMPLETED"]
+            && booking.tokenPaymentStatus == "VERIFIED"
             && resource.data.ownerId == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               "amountPaid", "balance", "status",
@@ -1713,15 +1828,15 @@ allow update: if
         // month's prorated amount. Reconciliation preserves verified payments
         // and exposes any overpayment as a credit instead of deleting history.
         function validRentCycleAdjustment() {
+          let booking = get(bookingPath(bookingId)).data;
           let after = request.resource.data;
           let paid = resource.data.amountPaid;
           let tokenApplied = after.tokenCreditApplied;
           let netDue = after.amountDue - tokenApplied;
           return approvedOwner()
-            && exists(bookingPath(bookingId))
-            && rentBooking().ownerId == request.auth.uid
-            && rentBooking().status in ["APPROVED", "COMPLETED"]
-            && rentBooking().tokenPaymentStatus == "VERIFIED"
+            && booking.ownerId == request.auth.uid
+            && booking.status in ["APPROVED", "COMPLETED"]
+            && booking.tokenPaymentStatus == "VERIFIED"
             && resource.data.ownerId == request.auth.uid
             && after.diff(resource.data).affectedKeys().hasOnly([
               "periodStart", "periodEnd", "dueDate", "graceEndDate",
@@ -1743,7 +1858,7 @@ allow update: if
             && tokenApplied is number
             && tokenApplied >= 0
             && tokenApplied <= after.amountDue
-            && tokenApplied <= rentBooking().tokenAmount
+            && tokenApplied <= booking.tokenAmount
             && (
               (
                 netDue > paid
@@ -1793,16 +1908,16 @@ allow update: if
         // A pre-move-in cancellation voids rent due while preserving any
         // verified rent already received as historical credit.
         function validCancelledBookingRentAdjustment() {
+          let booking = get(bookingPath(bookingId)).data;
           let after = request.resource.data;
           let paid = resource.data.amountPaid;
 
           return approvedOwner()
-            && exists(bookingPath(bookingId))
-            && rentBooking().ownerId == request.auth.uid
-            && rentBooking().status == "CANCELLED"
-            && rentBooking().moveInDateAt is timestamp
-            && rentBooking().updatedAt is timestamp
-            && rentBooking().updatedAt < rentBooking().moveInDateAt
+            && booking.ownerId == request.auth.uid
+            && booking.status == "CANCELLED"
+            && booking.moveInDateAt is timestamp
+            && booking.updatedAt is timestamp
+            && booking.updatedAt < booking.moveInDateAt
             && resource.data.ownerId == request.auth.uid
             && after.diff(resource.data).affectedKeys().hasOnly([
               "amountDue", "tokenCreditApplied", "balance",
@@ -1818,23 +1933,31 @@ allow update: if
             && after.updatedAt is timestamp;
         }
 
-        // Dispatch by the field that identifies the operation. This avoids
-        // evaluating every large validation branch for each rent-cycle write.
-        allow update: if (
-            request.resource.data.lastPaymentAttemptId
-              != resource.data.lastPaymentAttemptId
-            && validRentPaymentCycleUpdate()
-          ) || (
-            request.resource.data.adjustmentReason
-              == "MOVE_OUT_OR_EXTENSION_RECALCULATION"
-            && !rentPaymentIsPending()
-            && validRentCycleAdjustment()
-          ) || (
-            request.resource.data.adjustmentReason
-              == "BOOKING_CANCELLED_BEFORE_MOVE_IN"
-            && !rentPaymentIsPending()
-            && validCancelledBookingRentAdjustment()
-          );
+        // Select one rent-cycle update policy from the changed operation.
+        // This avoids evaluating all validation paths for every rejected write.
+        allow update: if
+          request.resource.data.lastPaymentAttemptId
+            != resource.data.lastPaymentAttemptId
+          ? validRentPaymentCycleUpdate()
+          : (
+              request.resource.data.adjustmentReason
+                == "MOVE_OUT_OR_EXTENSION_RECALCULATION"
+                ? (
+                    !rentPaymentIsPending()
+                    ? validRentCycleAdjustment()
+                    : false
+                  )
+                : (
+                    request.resource.data.adjustmentReason
+                      == "BOOKING_CANCELLED_BEFORE_MOVE_IN"
+                    ? (
+                        !rentPaymentIsPending()
+                        ? validCancelledBookingRentAdjustment()
+                        : false
+                      )
+                    : false
+                  )
+            );
 
         allow delete: if false;
 
@@ -1931,6 +2054,13 @@ allow update: if
             && request.resource.data.amount <= get(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.balance
             && request.resource.data.utr is string
             && request.resource.data.utr.matches('^[A-Za-z0-9]{6,30}$')
+            && existsAfter(rentPaymentUtrClaimPath(request.resource.data.utr.upper()))
+            && getAfter(rentPaymentUtrClaimPath(request.resource.data.utr.upper())).data.utr
+              == request.resource.data.utr.upper()
+            && getAfter(rentPaymentUtrClaimPath(request.resource.data.utr.upper())).data.bookingId == bookingId
+            && getAfter(rentPaymentUtrClaimPath(request.resource.data.utr.upper())).data.cycleId == cycleId
+            && getAfter(rentPaymentUtrClaimPath(request.resource.data.utr.upper())).data.attemptId == attemptId
+            && getAfter(rentPaymentUtrClaimPath(request.resource.data.utr.upper())).data.studentId == request.auth.uid
             && request.resource.data.status == "SUBMITTED"
             && request.resource.data.submittedAt is timestamp
             && request.resource.data.verifiedAt == null
@@ -2299,12 +2429,6 @@ allow update: if
       allow delete: if false;
     }
 
-    // ---------------------------------------------------------
-    // DEFAULT DENY
-    // ---------------------------------------------------------
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
+    // Firestore rules are deny-by-default. No catch-all rule is needed here.
   }
 }

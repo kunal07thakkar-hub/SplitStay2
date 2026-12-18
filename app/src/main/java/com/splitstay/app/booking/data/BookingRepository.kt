@@ -536,8 +536,8 @@
             val studentUid = verifyStudent()
             val selectedDate = parseDate(moveInDate, "move-in date")
 
-            if (selectedDate.isBefore(LocalDate.now())) {
-                throw IllegalStateException("Move-in date cannot be in the past.")
+            if (!selectedDate.isAfter(LocalDate.now())) {
+                throw IllegalStateException("Move-in date must be at least tomorrow.")
             }
 
             val user = auth.currentUser

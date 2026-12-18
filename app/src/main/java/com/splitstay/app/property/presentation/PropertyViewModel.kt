@@ -183,6 +183,24 @@ class PropertyViewModel(
         }
     }
 
+    fun updateProperty(propertyId: String, draft: PropertyDraft) {
+        if (_isSaving.value) return
+        viewModelScope.launch {
+            _isSaving.value = true
+            _saveErrorMessage.value = null
+            _saveCompleted.value = false
+            try {
+                repository.updateProperty(propertyId, draft)
+                _saveCompleted.value = true
+            } catch (exception: Exception) {
+                _saveErrorMessage.value =
+                    exception.localizedMessage ?: "Could not update this property."
+            } finally {
+                _isSaving.value = false
+            }
+        }
+    }
+
     // ---------------------------------------------------------
     // CLEAR SAVE STATE
     // ---------------------------------------------------------

@@ -261,7 +261,8 @@ fun OwnerMyPropertiesScreen(
     isLoading: Boolean,
     errorMessage: String?,
     onRetry: () -> Unit,
-    onAddProperty: () -> Unit
+    onAddProperty: () -> Unit,
+    onEditProperty: (PropertyListing) -> Unit
 ) {
     PullToRefreshBox(
         isRefreshing = isLoading,
@@ -411,7 +412,7 @@ fun OwnerMyPropertiesScreen(
                             items = properties,
                             key = { it.id }
                         ) { property ->
-                            PropertyListingCard(property = property)
+                            PropertyListingCard(property = property, onEdit = { onEditProperty(property) })
                         }
                     }
                 }
@@ -421,7 +422,7 @@ fun OwnerMyPropertiesScreen(
 }
 
 @Composable
-private fun PropertyListingCard(property: PropertyListing) {
+private fun PropertyListingCard(property: PropertyListing, onEdit: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -491,6 +492,17 @@ private fun PropertyListingCard(property: PropertyListing) {
                 )
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onEdit) {
+                    Icon(Icons.Default.Edit, contentDescription = null)
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Edit property")
+                }
+            }
+
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 12.dp),
                 color = Color(0xFFE2E8F0)
@@ -527,16 +539,17 @@ fun OwnerAddPropertyScreen(
     isSaving: Boolean,
     errorMessage: String?,
     onSaveProperty: (PropertyDraft) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    initialProperty: PropertyListing? = null
 ) {
-    var propertyName by remember { mutableStateOf("") }
-    var propertyType by remember { mutableStateOf("PG") }
-    var genderPreference by remember { mutableStateOf("Boys") }
-    var address by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("") }
-    var pincode by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var monthlyRent by remember { mutableStateOf("") }
+    var propertyName by remember(initialProperty?.id) { mutableStateOf(initialProperty?.propertyName.orEmpty()) }
+    var propertyType by remember(initialProperty?.id) { mutableStateOf(initialProperty?.propertyType ?: "PG") }
+    var genderPreference by remember(initialProperty?.id) { mutableStateOf(initialProperty?.genderPreference ?: "Boys") }
+    var address by remember(initialProperty?.id) { mutableStateOf(initialProperty?.address.orEmpty()) }
+    var city by remember(initialProperty?.id) { mutableStateOf(initialProperty?.city.orEmpty()) }
+    var pincode by remember(initialProperty?.id) { mutableStateOf(initialProperty?.pincode.orEmpty()) }
+    var description by remember(initialProperty?.id) { mutableStateOf(initialProperty?.description.orEmpty()) }
+    var monthlyRent by remember(initialProperty?.id) { mutableStateOf(initialProperty?.monthlyRent?.takeIf { it > 0 }?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: "") }
     var expandedType by remember { mutableStateOf(false) }
     var expandedGender by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -564,13 +577,13 @@ fun OwnerAddPropertyScreen(
             }
             Column {
                 Text(
-                    "Add Property",
+                    if (initialProperty == null) "Add Property" else "Edit Property",
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
                     color = OwnerText
                 )
                 Text(
-                    "Enter your property details",
+                    if (initialProperty == null) "Enter your property details" else "Update your property details",
                     fontSize = 12.sp,
                     color = Color(0xFF64748B)
                 )
@@ -872,7 +885,7 @@ fun OwnerAddPropertyScreen(
                     } else {
                         Icon(Icons.Default.Save, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Save Property")
+                        Text(if (initialProperty == null) "Save Property" else "Update Property")
                     }
                 }
             }

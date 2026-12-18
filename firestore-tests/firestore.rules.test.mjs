@@ -380,6 +380,204 @@ after(async () => {
     await testEnv.cleanup();
 });
 
+describe("SplitStay owner property editing security", () => {
+    const propertyDocPath = `properties/${PROPERTY_ID}`;
+
+    async function seedProperty() {
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            const db = context.firestore();
+            await setDoc(doc(db, `users/${OWNER_ID}`), {
+                uid: OWNER_ID,
+                role: "OWNER",
+                accountStatus: "APPROVED"
+            });
+            await setDoc(doc(db, propertyDocPath), {
+                ownerUid: OWNER_ID,
+                propertyName: "Original PG",
+                propertyType: "PG",
+                genderPreference: "Boys",
+                address: "12 Main Road",
+                city: "Ahmedabad",
+                pincode: "380001",
+                description: "Original description",
+                monthlyRent: 7000,
+                createdAt: Timestamp.now()
+            });
+        });
+    }
+
+    it("allows an approved owner to edit their own property details", async () => {
+        await seedProperty();
+        const db = ownerContext().firestore();
+        await assertSucceeds(updateDoc(doc(db, propertyDocPath), {
+            propertyName: "Updated PG",
+            monthlyRent: 8500
+        }));
+    });
+
+    it("denies an owner from changing property ownership or creation metadata", async () => {
+        await seedProperty();
+        const db = ownerContext().firestore();
+        await assertFails(updateDoc(doc(db, propertyDocPath), {
+            ownerUid: OTHER_STUDENT_ID
+        }));
+        await assertFails(updateDoc(doc(db, propertyDocPath), {
+            createdAt: Timestamp.now()
+        }));
+    });
+
+    it("denies students from editing properties", async () => {
+        await seedProperty();
+        const db = studentContext().firestore();
+        await assertFails(updateDoc(doc(db, propertyDocPath), {
+            propertyName: "Student edited this"
+        }));
+    });
+
+    it("denies an owner from editing another owner's property", async () => {
+        await seedProperty();
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await setDoc(doc(context.firestore(), "users/owner-2"), {
+                uid: "owner-2",
+                role: "OWNER",
+                accountStatus: "APPROVED"
+            });
+        });
+        const otherOwnerDb = testEnv.authenticatedContext("owner-2", {
+            email_verified: true
+        }).firestore();
+        await assertFails(updateDoc(doc(otherOwnerDb, propertyDocPath), {
+            propertyName: "Not my property"
+        }));
+    });
+});
+
+describe("SplitStay booking payment-attempt read access", () => {
+    it("allows the booking student to read existing and missing attempt documents", async () => {
+        await seedScenario({ attemptStatus: "SUBMITTED" });
+        const db = studentContext().firestore();
+        await assertSucceeds(getDoc(doc(db, attemptPath)));
+        await assertSucceeds(getDoc(doc(db, `${bookingPath}/paymentAttempts/new-attempt`)));
+    });
+
+    it("allows the booking owner to read submitted payment attempts", async () => {
+        await seedScenario({ attemptStatus: "SUBMITTED" });
+        const db = ownerContext().firestore();
+        await assertSucceeds(getDoc(doc(db, attemptPath)));
+    });
+
+    it("denies unrelated students and owners from reading payment attempts", async () => {
+        await seedScenario({ attemptStatus: "SUBMITTED" });
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await setDoc(doc(context.firestore(), "users/owner-2"), {
+                uid: "owner-2",
+                role: "OWNER",
+                accountStatus: "APPROVED"
+            });
+        });
+        await assertFails(getDoc(doc(studentContext(OTHER_STUDENT_ID).firestore(), attemptPath)));
+        const otherOwnerDb = testEnv.authenticatedContext("owner-2", {
+            email_verified: true
+        }).firestore();
+        await assertFails(getDoc(doc(otherOwnerDb, attemptPath)));
+    });
+});
+
+describe("SplitStay booking creation date security", () => {
+    async function createBooking(moveInDateAt) {
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            const db = context.firestore();
+            await setDoc(doc(db, `users/${STUDENT_ID}`), {
+                uid: STUDENT_ID,
+                fullName: "Student One",
+                phoneNumber: "9999999999",
+                role: "STUDENT",
+                accountStatus: "ACTIVE"
+            });
+            await setDoc(doc(db, `users/${OWNER_ID}`), {
+                uid: OWNER_ID,
+                role: "OWNER",
+                accountStatus: "APPROVED"
+            });
+            await setDoc(doc(db, `properties/${PROPERTY_ID}`), {
+                ownerUid: OWNER_ID,
+                propertyName: "Example PG"
+            });
+            await setDoc(doc(db, `properties/${PROPERTY_ID}/rooms/${ROOM_ID}`), {
+                ownerUid: OWNER_ID,
+                roomNumber: "101",
+                roomType: "Shared",
+                capacity: 1
+            });
+            await setDoc(doc(db, bedPath), {
+                ownerUid: OWNER_ID,
+                bedNumber: "BED-1",
+                monthlyRent: 8000,
+                status: "AVAILABLE",
+                expectedAvailableDate: "",
+                expectedAvailableAt: null
+            });
+        });
+
+        const email = "student@example.com";
+        const db = testEnv.authenticatedContext(STUDENT_ID, {
+            email,
+            email_verified: true
+        }).firestore();
+        const batch = writeBatch(db);
+        const now = Timestamp.now();
+
+        batch.set(doc(db, bookingPath), {
+            studentId: STUDENT_ID,
+            studentName: "Student One",
+            studentEmail: email,
+            studentPhone: "9999999999",
+            ownerId: OWNER_ID,
+            propertyId: PROPERTY_ID,
+            propertyName: "Example PG",
+            roomId: ROOM_ID,
+            roomNumber: "101",
+            bedId: BED_ID,
+            bedNumber: "BED-1",
+            monthlyRent: 8000,
+            status: "PENDING",
+            moveInDate: moveInDateAt.toDate().toISOString().slice(0, 10),
+            moveInDateAt,
+            ownerDecisionStatus: "PENDING",
+            tokenAmount: 1000,
+            tokenPaymentStatus: "NOT_STARTED",
+            tokenPaymentDeadline: null,
+            tokenPaymentRetryDeadline: null,
+            tokenPaymentRetryCount: 0,
+            tokenPaymentAttemptStatus: "NONE",
+            tokenPaidAt: null,
+            lastPaymentAttemptId: "",
+            requestedMoveOutDate: "",
+            moveOutRequestStatus: "NONE",
+            approvedMoveOutDate: "",
+            requestedExtensionMoveOutDate: "",
+            requestedExtensionDays: 0,
+            extensionRequestStatus: "NONE",
+            actualVacatedDate: "",
+            bedAvailableFrom: "",
+            bedAvailableAt: null,
+            createdAt: now,
+            updatedAt: now
+        });
+        batch.update(doc(db, bedPath), {
+            status: "LOCKED",
+            activeBookingId: BOOKING_ID,
+            lockedByStudentId: STUDENT_ID,
+            updatedAt: now
+        });
+        await batch.commit();
+    }
+
+    it("allows a booking with a future move-in timestamp", async () => {
+        await assertSucceeds(createBooking(futureDate()));
+    });
+
+});
 
 describe("SplitStay account registration security", () => {
     it("allows an owner to create a pending-KYC profile and public profile", async () => {
@@ -827,6 +1025,34 @@ describe("SplitStay transactional room bed counters", () => {
         await assertSucceeds(batch.commit());
     });
 
+    it("allows normal room edits after a previous bed add or delete", async () => {
+        await seedRoom({ bedCount: 1, bedIds: ["BED-1"] });
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            const db = context.firestore();
+            await updateDoc(doc(db, roomDocumentPath), {
+                lastBedMutation: { type: "ADD", bedId: "BED-1" }
+            });
+        });
+
+        const db = ownerContext().firestore();
+        await assertSucceeds(updateDoc(doc(db, roomDocumentPath), {
+            description: "Updated after bed add",
+            updatedAt: Timestamp.now()
+        }));
+
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            const adminDb = context.firestore();
+            await updateDoc(doc(adminDb, roomDocumentPath), {
+                lastBedMutation: { type: "DELETE", bedId: "BED-1" }
+            });
+        });
+
+        await assertSucceeds(updateDoc(doc(db, roomDocumentPath), {
+            description: "Updated after bed delete",
+            updatedAt: Timestamp.now()
+        }));
+    });
+
     it("denies bed creation without the matching room counter increment", async () => {
         await seedRoom();
         const db = ownerContext().firestore();
@@ -954,6 +1180,17 @@ describe("SplitStay rent-cycle collection-group access", () => {
     }
 
 
+    function addRentUtrClaim(batch, db, attemptId, cycleId = "2026-12") {
+        batch.set(doc(db, `rentPaymentUtrClaims/${attemptId}`), {
+            utr: attemptId,
+            bookingId: BOOKING_ID,
+            cycleId,
+            attemptId,
+            studentId: STUDENT_ID,
+            createdAt: Timestamp.now()
+        });
+    }
+
     it("allows only the owner to create a valid rent cycle for a verified booking", async () => {
         await seedRentCycle();
         const ownerDb = ownerContext().firestore();
@@ -1058,6 +1295,7 @@ describe("SplitStay rent-cycle collection-group access", () => {
             updatedAt: Timestamp.now()
 
         });
+        addRentUtrClaim(submitBatch1, studentDb, attemptId);
         submitBatch1.set(doc(studentDb, `${cyclePath}/paymentAttempts/${attemptId}`), {
             attemptId,
             bookingId: BOOKING_ID,
@@ -1096,6 +1334,47 @@ describe("SplitStay rent-cycle collection-group access", () => {
         await assertSucceeds(batch.commit());
     });
 
+    it("denies reuse of a rent payment UTR across different rent cycles", async () => {
+        await seedRentCycle();
+        const studentDb = studentContext().firestore();
+        const attemptId = "UTRGLOBAL1";
+        const firstBatch = writeBatch(studentDb);
+        firstBatch.set(doc(studentDb, `${cyclePath}/paymentAttempts/_pending`), {
+            attemptId, status: "SUBMITTED", updatedAt: Timestamp.now()
+        });
+        addRentUtrClaim(firstBatch, studentDb, attemptId, "2026-12");
+        firstBatch.set(doc(studentDb, `${cyclePath}/paymentAttempts/${attemptId}`), {
+            attemptId, bookingId: BOOKING_ID, cycleId: "2026-12",
+            studentId: STUDENT_ID, ownerId: OWNER_ID, amount: 500,
+            utr: attemptId, status: "SUBMITTED", submittedAt: Timestamp.now(),
+            verifiedAt: null, verifiedBy: null, rejectionReason: null
+        });
+        await assertSucceeds(firstBatch.commit());
+
+        const secondCyclePath = `bookings/${BOOKING_ID}/rentCycles/2027-01`;
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await setDoc(doc(context.firestore(), secondCyclePath), {
+                bookingId: BOOKING_ID, studentId: STUDENT_ID, ownerId: OWNER_ID,
+                month: "2027-01", amountDue: 10000, amountPaid: 0, balance: 10000,
+                tokenCreditApplied: 0, creditAmount: 0, status: "DUE",
+                adjustmentReason: "", lastPaymentAttemptId: ""
+            });
+        });
+
+        const secondBatch = writeBatch(studentDb);
+        secondBatch.set(doc(studentDb, `${secondCyclePath}/paymentAttempts/_pending`), {
+            attemptId, status: "SUBMITTED", updatedAt: Timestamp.now()
+        });
+        addRentUtrClaim(secondBatch, studentDb, attemptId, "2027-01");
+        secondBatch.set(doc(studentDb, `${secondCyclePath}/paymentAttempts/${attemptId}`), {
+            attemptId, bookingId: BOOKING_ID, cycleId: "2027-01",
+            studentId: STUDENT_ID, ownerId: OWNER_ID, amount: 500,
+            utr: attemptId, status: "SUBMITTED", submittedAt: Timestamp.now(),
+            verifiedAt: null, verifiedBy: null, rejectionReason: null
+        });
+        await assertFails(secondBatch.commit());
+    });
+
     it("denies a second rent payment attempt while one is pending", async () => {
         await seedRentCycle();
         const studentDb = studentContext().firestore();
@@ -1111,6 +1390,7 @@ describe("SplitStay rent-cycle collection-group access", () => {
             updatedAt: Timestamp.now()
 
         });
+        addRentUtrClaim(batch, studentDb, firstId);
         batch.set(doc(studentDb, `${cyclePath}/paymentAttempts/${firstId}`), {
             attemptId: firstId,
             bookingId: BOOKING_ID,
@@ -1157,6 +1437,7 @@ describe("SplitStay rent-cycle collection-group access", () => {
             updatedAt: Timestamp.now()
 
         });
+        addRentUtrClaim(submitBatch2, studentDb, attemptId);
         submitBatch2.set(doc(studentDb, `${cyclePath}/paymentAttempts/${attemptId}`), {
             attemptId,
             bookingId: BOOKING_ID,
@@ -1194,6 +1475,7 @@ describe("SplitStay rent-cycle collection-group access", () => {
             status: "SUBMITTED",
             updatedAt: Timestamp.now()
         });
+        addRentUtrClaim(retryBatch, studentDb, retryId);
         retryBatch.set(doc(studentDb, `${cyclePath}/paymentAttempts/${retryId}`), {
             attemptId: retryId,
             bookingId: BOOKING_ID,
@@ -1226,6 +1508,7 @@ describe("SplitStay rent-cycle collection-group access", () => {
             updatedAt: Timestamp.now()
 
         });
+        addRentUtrClaim(submitBatch3, studentDb, attemptId);
         submitBatch3.set(doc(studentDb, `${cyclePath}/paymentAttempts/${attemptId}`), {
             attemptId,
             bookingId: BOOKING_ID,
@@ -1289,6 +1572,7 @@ describe("SplitStay rent-cycle collection-group access", () => {
             status: "SUBMITTED",
             updatedAt: Timestamp.now()
         });
+        addRentUtrClaim(submit, studentDb, attemptId);
         submit.set(doc(studentDb, `${cyclePath}/paymentAttempts/${attemptId}`), {
             attemptId,
             bookingId: BOOKING_ID,

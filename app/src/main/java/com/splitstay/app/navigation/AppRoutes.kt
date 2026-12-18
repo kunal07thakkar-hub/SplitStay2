@@ -21,6 +21,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object OwnerHome
 @Serializable data object OwnerProperties
 @Serializable data object OwnerAddProperty
+@Serializable data class OwnerEditProperty(val propertyId: String)
 @Serializable data object OwnerRoomBedManagement
 @Serializable data object OwnerBookingRequests
 @Serializable data object OwnerRentManagement

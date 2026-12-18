@@ -78,8 +78,9 @@ fun StudentBedsScreen(
 
     val today = LocalDate.now()
 
+    val firstAllowedMoveInDate = today.plusDays(1)
     val bookingDatePickerState = rememberDatePickerState(
-        initialSelectedDateMillis = today
+        initialSelectedDateMillis = firstAllowedMoveInDate
             .atStartOfDay(ZoneOffset.UTC)
             .toInstant()
             .toEpochMilli(),
@@ -88,7 +89,7 @@ fun StudentBedsScreen(
                 val date = Instant.ofEpochMilli(utcTimeMillis)
                     .atZone(ZoneOffset.UTC)
                     .toLocalDate()
-                return !date.isBefore(today)
+                return date.isAfter(today)
             }
         }
     )
@@ -426,7 +427,7 @@ fun StudentBedsScreen(
                                     onRequestBooking = {
                                         onClearBookingMessages()
                                         bookingDatePickerState.selectedDateMillis =
-                                            today.atStartOfDay(ZoneOffset.UTC)
+                                            firstAllowedMoveInDate.atStartOfDay(ZoneOffset.UTC)
                                                 .toInstant()
                                                 .toEpochMilli()
                                         selectedBed = bed

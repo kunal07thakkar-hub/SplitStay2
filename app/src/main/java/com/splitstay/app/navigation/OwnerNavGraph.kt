@@ -6,6 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.navigation.navigation
 import com.splitstay.app.auth.presentation.AuthViewModel
 import com.splitstay.app.booking.presentation.BookingViewModel
@@ -65,7 +70,10 @@ fun NavGraphBuilder.ownerNavGraph(
                 isLoading = isLoading,
                 errorMessage = errorMessage,
                 onRetry = { propertyViewModel.retryLoading() },
-                onAddProperty = { navController.navigate(OwnerAddProperty) }
+                onAddProperty = { navController.navigate(OwnerAddProperty) },
+                onEditProperty = { property ->
+                    navController.navigate(OwnerEditProperty(property.id))
+                }
             )
         }
 
@@ -85,6 +93,44 @@ fun NavGraphBuilder.ownerNavGraph(
                 onSaveProperty = { draft -> propertyViewModel.addProperty(draft) },
                 onBack = { navController.popBackStack() }
             )
+        }        
+        composable<OwnerEditProperty> { entry ->
+            val route = entry.toRoute<OwnerEditProperty>()
+            val properties by propertyViewModel.properties.collectAsState()
+            val property = properties.firstOrNull { it.id == route.propertyId }
+            val isSaving by propertyViewModel.isSaving.collectAsState()
+            val saveError by propertyViewModel.saveErrorMessage.collectAsState()
+            val saveCompleted by propertyViewModel.saveCompleted.collectAsState()
+
+            LaunchedEffect(Unit) { propertyViewModel.observeProperties() }
+            LaunchedEffect(saveCompleted) {
+                if (saveCompleted) {
+                    propertyViewModel.clearSaveState()
+                    navController.popBackStack()
+                }
+            }
+
+            if (property == null) {
+                androidx.compose.material3.Surface(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
+                    androidx.compose.material3.Column(
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize().padding(24.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                    ) {
+                        androidx.compose.material3.Text("Property not found or no longer available.")
+                        androidx.compose.material3.TextButton(onClick = { navController.popBackStack() }) {
+                            androidx.compose.material3.Text("Go back")
+                        }
+                    }
+                }
+            } else {
+                OwnerAddPropertyScreen(
+                    isSaving = isSaving,
+                    errorMessage = saveError,
+                    initialProperty = property,
+                    onSaveProperty = { draft -> propertyViewModel.updateProperty(property.id, draft) },
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
 
         composable<OwnerRoomBedManagement> {

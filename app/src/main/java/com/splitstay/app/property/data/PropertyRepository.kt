@@ -61,6 +61,41 @@ class PropertyRepository(
         propertyDocument.set(propertyData).await()
     }
 
+    suspend fun updateProperty(propertyId: String, draft: PropertyDraft) {
+        val user = firebaseAuth.currentUser
+            ?: throw IllegalStateException("Please sign in again.")
+
+        user.reload().await()
+        if (!user.isEmailVerified) {
+            throw IllegalStateException("Please verify your email before editing a property.")
+        }
+
+        val profile = firestore.collection("users").document(user.uid).get().await()
+        if (profile.getString("role") != "OWNER" ||
+            profile.getString("accountStatus") != "APPROVED"
+        ) {
+            throw IllegalStateException("Only approved property owners can edit properties.")
+        }
+
+        val property = propertiesCollection.document(propertyId).get().await()
+        if (!property.exists() || property.getString("ownerUid") != user.uid) {
+            throw IllegalStateException("This property does not belong to your account.")
+        }
+
+        propertiesCollection.document(propertyId).update(
+            mapOf(
+                "propertyName" to draft.propertyName,
+                "propertyType" to draft.propertyType,
+                "genderPreference" to draft.genderPreference,
+                "address" to draft.address,
+                "city" to draft.city,
+                "pincode" to draft.pincode,
+                "description" to draft.description,
+                "monthlyRent" to draft.monthlyRent
+            )
+        ).await()
+    }
+
     // Existing owner-only property listener.
     fun observeOwnerProperties(): Flow<List<PropertyListing>> = callbackFlow {
         val user = firebaseAuth.currentUser
