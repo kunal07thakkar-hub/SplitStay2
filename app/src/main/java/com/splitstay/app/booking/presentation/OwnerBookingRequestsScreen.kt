@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -17,6 +19,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,6 +57,9 @@ fun OwnerBookingRequestsScreen(
     onOpenChat: (String) -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
+    var selectedWorkspace by remember { mutableStateOf("Bookings") }
+    var selectedBookingFilter by remember { mutableStateOf("All") }
+    val bookingFilters = listOf("All", "Pending", "Approved", "Rejected", "Cancelled", "Completed")
 
     // Only one payment-attempt listener is active in the ViewModel.
     // Keep only one payment card expanded at a time.
@@ -68,29 +74,36 @@ fun OwnerBookingRequestsScreen(
     }
 
     val newBookingRequests = state.bookings.filter {
-        it.status == BookingStatus.PENDING.name &&
+        (selectedBookingFilter == "All" || selectedBookingFilter == "Pending") &&
+                it.status == BookingStatus.PENDING.name &&
                 it.ownerDecisionStatus == "PENDING"
     }
 
     val awaitingPaymentBookings = state.bookings.filter {
-        it.status == BookingStatus.PENDING.name &&
+        (selectedBookingFilter == "All" || selectedBookingFilter == "Pending") &&
+                it.status == BookingStatus.PENDING.name &&
                 it.ownerDecisionStatus == "APPROVED" &&
                 it.tokenPaymentStatus == TokenPaymentStatus.PENDING.name
     }
 
     val pendingMoveOutBookings = state.bookings.filter {
-        it.status == BookingStatus.APPROVED.name &&
+        (selectedBookingFilter == "All" || selectedBookingFilter == "Pending" || selectedBookingFilter == "Approved") &&
+                it.status == BookingStatus.APPROVED.name &&
                 it.moveOutRequestStatus == MoveOutRequestStatus.PENDING.name
     }
 
     val pendingExtensionBookings = state.bookings.filter {
-        it.status == BookingStatus.APPROVED.name &&
+        (selectedBookingFilter == "All" || selectedBookingFilter == "Pending" || selectedBookingFilter == "Approved") &&
+                it.status == BookingStatus.APPROVED.name &&
                 it.moveOutRequestStatus == MoveOutRequestStatus.APPROVED.name &&
                 it.extensionRequestStatus == ExtensionRequestStatus.PENDING.name
     }
 
     val otherBookings = state.bookings.filter { booking ->
-        booking !in newBookingRequests &&
+        val matchesFilter = selectedBookingFilter == "All" ||
+                booking.status.equals(selectedBookingFilter, ignoreCase = true)
+        matchesFilter &&
+                booking !in newBookingRequests &&
                 booking !in awaitingPaymentBookings &&
                 !(booking.status == BookingStatus.APPROVED.name &&
                         booking.moveOutRequestStatus == MoveOutRequestStatus.PENDING.name) &&
@@ -169,323 +182,323 @@ fun OwnerBookingRequestsScreen(
                     }
                 }
 
-                // OWNER UPI PROFILE
-
                 item {
-                    OwnerUpiProfileCard(
-                        upiId = state.ownerUpiProfile?.upiId.orEmpty(),
-                        payeeName = state.ownerUpiProfile?.payeeName.orEmpty(),
-                        qrImageUrl = state.ownerUpiProfile?.qrImageUrl.orEmpty(),
-                        isLoading = state.isLoadingOwnerUpiProfile,
-                        isSubmitting = state.isSubmitting,
-                        error = state.ownerUpiProfileError,
-                        onSave = { upiId, payeeName, qrUrl ->
-                            viewModel.saveOwnerUpiProfile(
-                                upiId = upiId,
-                                payeeName = payeeName,
-                                qrImageUrl = qrUrl.ifBlank { null }
+                    Text("Manage", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = selectedWorkspace == "Bookings", onClick = { selectedWorkspace = "Bookings" }, label = { Text("Bookings (${state.bookings.size})") })
+                        FilterChip(selected = selectedWorkspace == "Inquiries", onClick = { selectedWorkspace = "Inquiries" }, label = { Text("Bed inquiries (${state.ownerBedInquiries.size})") })
+                    }
+                }
+
+                if (selectedWorkspace == "Bookings") {
+                    // OWNER UPI PROFILE
+    
+                    item {
+                        Text(
+                            "Booking status",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            bookingFilters.forEach { filter ->
+                                FilterChip(
+                                    selected = selectedBookingFilter == filter,
+                                    onClick = { selectedBookingFilter = filter },
+                                    label = { Text(filter) }
+                                )
+                            }
+                        }
+                    }
+    
+                    item {
+                        OwnerUpiProfileCard(
+                            upiId = state.ownerUpiProfile?.upiId.orEmpty(),
+                            payeeName = state.ownerUpiProfile?.payeeName.orEmpty(),
+                            qrImageUrl = state.ownerUpiProfile?.qrImageUrl.orEmpty(),
+                            isLoading = state.isLoadingOwnerUpiProfile,
+                            isSubmitting = state.isSubmitting,
+                            error = state.ownerUpiProfileError,
+                            onSave = { upiId, payeeName, qrUrl ->
+                                viewModel.saveOwnerUpiProfile(
+                                    upiId = upiId,
+                                    payeeName = payeeName,
+                                    qrImageUrl = qrUrl.ifBlank { null }
+                                )
+                            }
+                        )
+                    }
+    
+                    if (state.isLoading && state.bookings.isEmpty()) {
+                        item {
+                            CircularProgressIndicator(
+                                modifier = Modifier.padding(24.dp)
                             )
                         }
-                    )
-                }
-
-                if (state.isLoading && state.bookings.isEmpty()) {
+                    }
+    
+                    // NEW MOVE-IN REQUESTS
+    
                     item {
-                        CircularProgressIndicator(
-                            modifier = Modifier.padding(24.dp)
+                        SectionHeading(
+                            title = "New Move-in Booking Requests",
+                            count = newBookingRequests.size
                         )
                     }
-                }
-
-                // NEW MOVE-IN REQUESTS
-
-                item {
-                    SectionHeading(
-                        title = "New Move-in Booking Requests",
-                        count = newBookingRequests.size
-                    )
-                }
-
-                if (newBookingRequests.isEmpty()) {
-                    item {
-                        EmptySectionText("No new booking requests.")
-                    }
-                } else {
-                    items(
-                        items = newBookingRequests,
-                        key = { "move-in-${it.id}" }
-                    ) { booking ->
-                        OwnerBookingCard(
-                            booking = booking,
-                            isSubmitting = state.isSubmitting,
-                            onApprove = { viewModel.approveBooking(booking.id) },
-                            onReject = { viewModel.rejectBooking(booking.id) },
-                            onApproveMoveOut = {
-                                viewModel.approveMoveOutRequest(booking.id)
-                            },
-                            onRejectMoveOut = {
-                                viewModel.rejectMoveOutRequest(booking.id)
-                            },
-                            onApproveExtension = {
-                                viewModel.approveExtensionRequest(booking.id)
-                            },
-                            onRejectExtension = {
-                                viewModel.rejectExtensionRequest(booking.id)
-                            },
-                            onConfirmVacated = {
-                                viewModel.confirmStudentVacated(
-                                    bookingId = booking.id,
-                                    actualVacatedDate = LocalDate.now().toString()
-                                )
-                            }
-                        )
-                    }
-                }
-
-                // TOKEN PAYMENT VERIFICATION
-
-                item {
-                    SectionHeading(
-                        title = "Token Payment Verification",
-                        count = awaitingPaymentBookings.size
-                    )
-
-                    Text(
-                        text = "Review the student's UTR and verify the actual transaction in your bank or UPI account before confirming payment.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                if (awaitingPaymentBookings.isEmpty()) {
-                    item {
-                        EmptySectionText(
-                            "No bookings are currently awaiting token payment."
-                        )
-                    }
-                } else {
-                    items(
-                        items = awaitingPaymentBookings,
-                        key = { "payment-${it.id}" }
-                    ) { booking ->
-                        OwnerPaymentVerificationCard(
-                            booking = booking,
-                            paymentAttempts = state.paymentAttempts,
-                            isLoadingAttempts = state.isLoadingPaymentAttempts,
-                            attemptsError = state.paymentAttemptsError,
-                            isSubmitting = state.isSubmitting,
-                            expanded = expandedPaymentBookingId == booking.id,
-                            onToggle = {
-                                if (expandedPaymentBookingId == booking.id) {
-                                    expandedPaymentBookingId = null
-                                } else {
-                                    expandedPaymentBookingId = booking.id
-                                    viewModel.observePaymentAttempts(booking.id)
+    
+                    if (newBookingRequests.isEmpty()) {
+                        item {
+                            EmptySectionText("No new booking requests.")
+                        }
+                    } else {
+                        items(
+                            items = newBookingRequests,
+                            key = { "move-in-${it.id}" }
+                        ) { booking ->
+                            OwnerBookingCard(
+                                booking = booking,
+                                isSubmitting = state.isSubmitting,
+                                onApprove = { viewModel.approveBooking(booking.id) },
+                                onReject = { viewModel.rejectBooking(booking.id) },
+                                onApproveMoveOut = {
+                                    viewModel.approveMoveOutRequest(booking.id)
+                                },
+                                onRejectMoveOut = {
+                                    viewModel.rejectMoveOutRequest(booking.id)
+                                },
+                                onApproveExtension = {
+                                    viewModel.approveExtensionRequest(booking.id)
+                                },
+                                onRejectExtension = {
+                                    viewModel.rejectExtensionRequest(booking.id)
+                                },
+                                onConfirmVacated = {
+                                    viewModel.confirmStudentVacated(
+                                        bookingId = booking.id,
+                                        actualVacatedDate = LocalDate.now().toString()
+                                    )
                                 }
-                            },
-                            onVerify = { attemptId ->
-                                viewModel.verifyTokenPayment(
-                                    bookingId = booking.id,
-                                    attemptId = attemptId
-                                )
-                            },
-                            onReject = { attemptId, reason ->
-                                viewModel.rejectTokenPayment(
-                                    bookingId = booking.id,
-                                    attemptId = attemptId,
-                                    rejectionReason = reason
-                                )
-                            }
-                        )
+                            )
+                        }
                     }
-                }
-
-                // MOVE-OUT REQUESTS
-
-                item {
-                    SectionHeading(
-                        title = "Move-out Requests",
-                        count = pendingMoveOutBookings.size
-                    )
-                }
-
-                if (pendingMoveOutBookings.isEmpty()) {
+    
+                    // TOKEN PAYMENT VERIFICATION
+    
                     item {
-                        EmptySectionText("No pending move-out requests.")
-                    }
-                } else {
-                    items(
-                        items = pendingMoveOutBookings,
-                        key = { "move-out-${it.id}" }
-                    ) { booking ->
-                        OwnerBookingCard(
-                            booking = booking,
-                            isSubmitting = state.isSubmitting,
-                            onApprove = { viewModel.approveBooking(booking.id) },
-                            onReject = { viewModel.rejectBooking(booking.id) },
-                            onApproveMoveOut = {
-                                viewModel.approveMoveOutRequest(booking.id)
-                            },
-                            onRejectMoveOut = {
-                                viewModel.rejectMoveOutRequest(booking.id)
-                            },
-                            onApproveExtension = {
-                                viewModel.approveExtensionRequest(booking.id)
-                            },
-                            onRejectExtension = {
-                                viewModel.rejectExtensionRequest(booking.id)
-                            },
-                            onConfirmVacated = {
-                                viewModel.confirmStudentVacated(
-                                    bookingId = booking.id,
-                                    actualVacatedDate = LocalDate.now().toString()
-                                )
-                            }
+                        SectionHeading(
+                            title = "Token Payment Verification",
+                            count = awaitingPaymentBookings.size
+                        )
+    
+                        Text(
+                            text = "Review the student's UTR and verify the actual transaction in your bank or UPI account before confirming payment.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-
-                // EXTENSION REQUESTS
-
-                item {
-                    SectionHeading(
-                        title = "Extension Requests",
-                        count = pendingExtensionBookings.size
-                    )
-                }
-
-                if (pendingExtensionBookings.isEmpty()) {
+    
+                    if (awaitingPaymentBookings.isEmpty()) {
+                        item {
+                            EmptySectionText(
+                                "No bookings are currently awaiting token payment."
+                            )
+                        }
+                    } else {
+                        items(
+                            items = awaitingPaymentBookings,
+                            key = { "payment-${it.id}" }
+                        ) { booking ->
+                            OwnerPaymentVerificationCard(
+                                booking = booking,
+                                paymentAttempts = state.paymentAttempts,
+                                isLoadingAttempts = state.isLoadingPaymentAttempts,
+                                attemptsError = state.paymentAttemptsError,
+                                isSubmitting = state.isSubmitting,
+                                expanded = expandedPaymentBookingId == booking.id,
+                                onToggle = {
+                                    if (expandedPaymentBookingId == booking.id) {
+                                        expandedPaymentBookingId = null
+                                    } else {
+                                        expandedPaymentBookingId = booking.id
+                                        viewModel.observePaymentAttempts(booking.id)
+                                    }
+                                },
+                                onVerify = { attemptId ->
+                                    viewModel.verifyTokenPayment(
+                                        bookingId = booking.id,
+                                        attemptId = attemptId
+                                    )
+                                },
+                                onReject = { attemptId, reason ->
+                                    viewModel.rejectTokenPayment(
+                                        bookingId = booking.id,
+                                        attemptId = attemptId,
+                                        rejectionReason = reason
+                                    )
+                                }
+                            )
+                        }
+                    }
+    
+                    // MOVE-OUT REQUESTS
+    
                     item {
-                        EmptySectionText("No pending extension requests.")
-                    }
-                } else {
-                    items(
-                        items = pendingExtensionBookings,
-                        key = { "extension-${it.id}" }
-                    ) { booking ->
-                        OwnerBookingCard(
-                            booking = booking,
-                            isSubmitting = state.isSubmitting,
-                            onApprove = { viewModel.approveBooking(booking.id) },
-                            onReject = { viewModel.rejectBooking(booking.id) },
-                            onApproveMoveOut = {
-                                viewModel.approveMoveOutRequest(booking.id)
-                            },
-                            onRejectMoveOut = {
-                                viewModel.rejectMoveOutRequest(booking.id)
-                            },
-                            onApproveExtension = {
-                                viewModel.approveExtensionRequest(booking.id)
-                            },
-                            onRejectExtension = {
-                                viewModel.rejectExtensionRequest(booking.id)
-                            },
-                            onConfirmVacated = {
-                                viewModel.confirmStudentVacated(
-                                    bookingId = booking.id,
-                                    actualVacatedDate = LocalDate.now().toString()
-                                )
-                            }
+                        SectionHeading(
+                            title = "Move-out Requests",
+                            count = pendingMoveOutBookings.size
                         )
                     }
-                }
-
-                // OTHER BOOKING RECORDS
-
-                item {
-                    SectionHeading(
-                        title = "Other Booking Records",
-                        count = otherBookings.size
-                    )
-                }
-
-                if (otherBookings.isEmpty()) {
+    
+                    if (pendingMoveOutBookings.isEmpty()) {
+                        item {
+                            EmptySectionText("No pending move-out requests.")
+                        }
+                    } else {
+                        items(
+                            items = pendingMoveOutBookings,
+                            key = { "move-out-${it.id}" }
+                        ) { booking ->
+                            OwnerBookingCard(
+                                booking = booking,
+                                isSubmitting = state.isSubmitting,
+                                onApprove = { viewModel.approveBooking(booking.id) },
+                                onReject = { viewModel.rejectBooking(booking.id) },
+                                onApproveMoveOut = {
+                                    viewModel.approveMoveOutRequest(booking.id)
+                                },
+                                onRejectMoveOut = {
+                                    viewModel.rejectMoveOutRequest(booking.id)
+                                },
+                                onApproveExtension = {
+                                    viewModel.approveExtensionRequest(booking.id)
+                                },
+                                onRejectExtension = {
+                                    viewModel.rejectExtensionRequest(booking.id)
+                                },
+                                onConfirmVacated = {
+                                    viewModel.confirmStudentVacated(
+                                        bookingId = booking.id,
+                                        actualVacatedDate = LocalDate.now().toString()
+                                    )
+                                }
+                            )
+                        }
+                    }
+    
+                    // EXTENSION REQUESTS
+    
                     item {
-                        EmptySectionText("No other booking records found.")
-                    }
-                } else {
-                    items(
-                        items = otherBookings,
-                        key = { "booking-${it.id}" }
-                    ) { booking ->
-                        OwnerBookingCard(
-                            booking = booking,
-                            isSubmitting = state.isSubmitting,
-                            onApprove = { viewModel.approveBooking(booking.id) },
-                            onReject = { viewModel.rejectBooking(booking.id) },
-                            onApproveMoveOut = {
-                                viewModel.approveMoveOutRequest(booking.id)
-                            },
-                            onRejectMoveOut = {
-                                viewModel.rejectMoveOutRequest(booking.id)
-                            },
-                            onApproveExtension = {
-                                viewModel.approveExtensionRequest(booking.id)
-                            },
-                            onRejectExtension = {
-                                viewModel.rejectExtensionRequest(booking.id)
-                            },
-                            onConfirmVacated = {
-                                viewModel.confirmStudentVacated(
-                                    bookingId = booking.id,
-                                    actualVacatedDate = LocalDate.now().toString()
-                                )
-                            }
+                        SectionHeading(
+                            title = "Extension Requests",
+                            count = pendingExtensionBookings.size
                         )
                     }
-                }
-
-                // BED INQUIRIES
-
-                item {
-                    SectionHeading(
-                        title = "Bed Inquiries",
-                        count = state.ownerBedInquiries.size
-                    )
-
-                    Text(
-                        text = "These are inquiries from prospective students. They do not reserve or lock a bed.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-
-                if (state.ownerBedInquiries.isEmpty()) {
+    
+                    if (pendingExtensionBookings.isEmpty()) {
+                        item {
+                            EmptySectionText("No pending extension requests.")
+                        }
+                    } else {
+                        items(
+                            items = pendingExtensionBookings,
+                            key = { "extension-${it.id}" }
+                        ) { booking ->
+                            OwnerBookingCard(
+                                booking = booking,
+                                isSubmitting = state.isSubmitting,
+                                onApprove = { viewModel.approveBooking(booking.id) },
+                                onReject = { viewModel.rejectBooking(booking.id) },
+                                onApproveMoveOut = {
+                                    viewModel.approveMoveOutRequest(booking.id)
+                                },
+                                onRejectMoveOut = {
+                                    viewModel.rejectMoveOutRequest(booking.id)
+                                },
+                                onApproveExtension = {
+                                    viewModel.approveExtensionRequest(booking.id)
+                                },
+                                onRejectExtension = {
+                                    viewModel.rejectExtensionRequest(booking.id)
+                                },
+                                onConfirmVacated = {
+                                    viewModel.confirmStudentVacated(
+                                        bookingId = booking.id,
+                                        actualVacatedDate = LocalDate.now().toString()
+                                    )
+                                }
+                            )
+                        }
+                    }
+    
+                    // OTHER BOOKING RECORDS
+    
                     item {
-                        EmptySectionText(
-                            if (state.isLoadingOwnerInquiries) {
-                                "Loading bed inquiries..."
-                            } else {
-                                "No bed inquiries found."
-                            }
+                        SectionHeading(
+                            title = "Other Booking Records",
+                            count = otherBookings.size
                         )
                     }
+    
+                    if (otherBookings.isEmpty()) {
+                        item {
+                            EmptySectionText("No other booking records found.")
+                        }
+                    } else {
+                        items(
+                            items = otherBookings,
+                            key = { "booking-${it.id}" }
+                        ) { booking ->
+                            OwnerBookingCard(
+                                booking = booking,
+                                isSubmitting = state.isSubmitting,
+                                onApprove = { viewModel.approveBooking(booking.id) },
+                                onReject = { viewModel.rejectBooking(booking.id) },
+                                onApproveMoveOut = {
+                                    viewModel.approveMoveOutRequest(booking.id)
+                                },
+                                onRejectMoveOut = {
+                                    viewModel.rejectMoveOutRequest(booking.id)
+                                },
+                                onApproveExtension = {
+                                    viewModel.approveExtensionRequest(booking.id)
+                                },
+                                onRejectExtension = {
+                                    viewModel.rejectExtensionRequest(booking.id)
+                                },
+                                onConfirmVacated = {
+                                    viewModel.confirmStudentVacated(
+                                        bookingId = booking.id,
+                                        actualVacatedDate = LocalDate.now().toString()
+                                    )
+                                }
+                            )
+                        }
+                    }
+    
+    
                 } else {
-                    items(
-                        items = state.ownerBedInquiries,
-                        key = { "inquiry-${it.id}" }
-                    ) { inquiry ->
-                        OwnerBedInquiryCard(
-                            inquiry = inquiry,
-                            isSubmitting = state.isSubmitting,
-                            onOpenChat = {
-                                onOpenChat(inquiry.id)
-                            },
-                            onUpdate = { status, reply ->
-                                viewModel.updateBedInquiry(
-                                    inquiryId = inquiry.id,
-                                    status = status,
-                                    ownerReply = reply
-                                )
-                            }
-                        )
+                    item {
+                        SectionHeading(title = "Bed Inquiries", count = state.ownerBedInquiries.size)
+                        Text(text = "Private conversations with prospective students. An inquiry does not reserve or lock a bed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (state.ownerBedInquiries.isEmpty()) {
+                        item { EmptySectionText(if (state.isLoadingOwnerInquiries) "Loading bed inquiries..." else "No bed inquiries found.") }
+                    } else {
+                        items(items = state.ownerBedInquiries, key = { "inquiry-${it.id}" }) { inquiry ->
+                            OwnerBedInquiryCard(
+                                inquiry = inquiry,
+                                isSubmitting = state.isSubmitting,
+                                onOpenChat = { onOpenChat(inquiry.id) },
+                                onUpdate = { status, reply -> viewModel.updateBedInquiry(inquiryId = inquiry.id, status = status, ownerReply = reply) }
+                            )
+                        }
                     }
                 }
 
-                item {
-                    Spacer(modifier = Modifier.height(24.dp))
-                }
             }
         }
     }

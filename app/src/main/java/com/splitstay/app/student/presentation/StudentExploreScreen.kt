@@ -2,6 +2,8 @@
 package com.splitstay.app.student.presentation
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,9 +12,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -55,9 +60,11 @@ fun StudentExploreScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
     var selectedGender by remember { mutableStateOf("Any") }
+    var selectedLocality by remember { mutableStateOf("Any area") }
     var maxRent by remember { mutableFloatStateOf(30000f) }
 
     val categories = listOf("All", "PG", "Hostel", "Apartment", "Flat", "Co-living")
+    val ahmedabadLocalities = listOf("Any area", "Satellite", "Vastrapur", "Navrangpura", "Prahlad Nagar", "SG Highway", "Thaltej", "Bopal", "Maninagar", "Chandkheda", "Gota")
     val filteredProperties = properties.filter { property ->
         val query = searchQuery.trim().lowercase(locale)
 
@@ -72,9 +79,13 @@ fun StudentExploreScreen(
         val matchesGender = selectedGender == "Any" ||
                 property.genderPreference.equals(selectedGender, ignoreCase = true)
 
+        val matchesLocality = selectedLocality == "Any area" ||
+                property.address.contains(selectedLocality, ignoreCase = true) ||
+                property.city.contains(selectedLocality, ignoreCase = true)
+
         val matchesRent = property.monthlyRent <= maxRent.toDouble()
 
-        matchesSearch && matchesCategory && matchesGender && matchesRent
+        matchesSearch && matchesCategory && matchesGender && matchesLocality && matchesRent
     }
 
     Scaffold(
@@ -105,12 +116,35 @@ fun StudentExploreScreen(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Search by property or city") },
+                    label = { Text("Search property, area or city") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp)
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = "Popular Ahmedabad areas",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ahmedabadLocalities.forEach { locality ->
+                        FilterChip(
+                            selected = selectedLocality == locality,
+                            onClick = { selectedLocality = locality },
+                            label = { Text(locality) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = "Property type",
@@ -121,7 +155,9 @@ fun StudentExploreScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     categories.take(3).forEach { category ->
@@ -134,7 +170,9 @@ fun StudentExploreScreen(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     categories.drop(3).forEach { category ->
@@ -154,7 +192,10 @@ fun StudentExploreScreen(
                     fontWeight = FontWeight.SemiBold
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     listOf("Any", "Boys", "Girls", "Unisex").forEach { gender ->
                         FilterChip(
                             selected = selectedGender == gender,
@@ -239,6 +280,7 @@ fun StudentExploreScreen(
                                             searchQuery = ""
                                             selectedCategory = "All"
                                             selectedGender = "Any"
+                                            selectedLocality = "Any area"
                                             maxRent = 30000f
                                         }
                                         .padding(12.dp),
@@ -258,7 +300,7 @@ fun StudentExploreScreen(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             items(
@@ -294,6 +336,15 @@ private fun PropertyResultCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            if (property.coverImageUrl.isNotBlank()) {
+                AsyncImage(
+                    model = property.coverImageUrl,
+                    contentDescription = "Photo of ${property.propertyName}",
+                    modifier = Modifier.fillMaxWidth().height(150.dp),
+                    contentScale = ContentScale.Crop
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
             Text(
                 text = property.propertyName,
                 style = MaterialTheme.typography.titleLarge,
@@ -317,6 +368,15 @@ private fun PropertyResultCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
             )
+
+            if (property.amenities.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = property.amenities.take(5).joinToString(" • "),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
 
             if (property.description.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))

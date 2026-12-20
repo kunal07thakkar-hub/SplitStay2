@@ -415,6 +415,26 @@ describe("SplitStay owner property editing security", () => {
         }));
     });
 
+    it("allows secure cover-photo URLs and a bounded amenities list", async () => {
+        await seedProperty();
+        const db = ownerContext().firestore();
+        await assertSucceeds(updateDoc(doc(db, propertyDocPath), {
+            coverImageUrl: "https://images.example.com/pg-front.jpg",
+            amenities: ["Wi-Fi", "AC", "Meals", "CCTV"]
+        }));
+    });
+
+    it("rejects insecure cover-photo URLs and oversized amenities lists", async () => {
+        await seedProperty();
+        const db = ownerContext().firestore();
+        await assertFails(updateDoc(doc(db, propertyDocPath), {
+            coverImageUrl: "http://images.example.com/pg-front.jpg"
+        }));
+        await assertFails(updateDoc(doc(db, propertyDocPath), {
+            amenities: Array.from({ length: 13 }, (_, index) => "Amenity " + index)
+        }));
+    });
+
     it("denies an owner from changing property ownership or creation metadata", async () => {
         await seedProperty();
         const db = ownerContext().firestore();

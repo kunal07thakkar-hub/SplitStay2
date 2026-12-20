@@ -23,11 +23,11 @@ import androidx.compose.ui.unit.sp
 import com.splitstay.app.property.data.PropertyListing
 import com.splitstay.app.property.data.PropertyDraft
 
-private val OwnerBlue = Color(0xFF2878B8)
-private val OwnerBackground = Color(0xFFF8FAFC)
+private val OwnerBlue = Color(0xFF273469)
+private val OwnerBackground = Color(0xFFF7F6F2)
 private val OwnerText = Color(0xFF334155)
-private val OwnerGreen = Color(0xFF10B981)
-private val OwnerOrange = Color(0xFFF59E0B)
+private val OwnerGreen = Color(0xFF2F8F68)
+private val OwnerOrange = Color(0xFFE8A34A)
 
 // --------------------------------------------------
 // 1. OWNER DASHBOARD
@@ -60,7 +60,7 @@ fun OwnerDashboardScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(20.dp),
+                contentPadding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 if (isLoading) {
@@ -134,7 +134,7 @@ fun OwnerDashboardScreen(
                 item {
                     Card(
                         colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFFEAF4FF)
+                            containerColor = Color(0xFFE5E8F2)
                         ),
                         shape = RoundedCornerShape(18.dp)
                     ) {
@@ -181,28 +181,32 @@ fun OwnerDashboardScreen(
                                 "Properties",
                                 propertyCount.toString(),
                                 Icons.Default.Apartment,
-                                Modifier.weight(1f)
+                                Modifier.weight(1f),
+                                onPropertiesClick
                             )
                             OwnerStatCard(
-                                "Total Beds",
-                                "0",
+                                "Room & beds",
+                                "Manage",
                                 Icons.Default.Bed,
-                                Modifier.weight(1f)
+                                Modifier.weight(1f),
+                                onBedsClick
                             )
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             OwnerStatCard(
-                                "Occupied",
-                                "0",
-                                Icons.Default.People,
-                                Modifier.weight(1f)
+                                "Booking requests",
+                                "Review",
+                                Icons.Default.Bookmark,
+                                Modifier.weight(1f),
+                                onBookingsClick
                             )
                             OwnerStatCard(
-                                "Available",
-                                "0",
-                                Icons.Default.CheckCircle,
-                                Modifier.weight(1f)
+                                "Rent & earnings",
+                                "View",
+                                Icons.Default.AccountBalanceWallet,
+                                Modifier.weight(1f),
+                                onEarningsClick
                             )
                         }
                     }
@@ -298,7 +302,7 @@ fun OwnerMyPropertiesScreen(
                 FilledTonalButton(
                     onClick = onAddProperty,
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = Color(0xFFDCEBFA),
+                        containerColor = Color(0xFFE5E8F2),
                         contentColor = OwnerBlue
                     )
                 ) {
@@ -549,6 +553,8 @@ fun OwnerAddPropertyScreen(
     var city by remember(initialProperty?.id) { mutableStateOf(initialProperty?.city.orEmpty()) }
     var pincode by remember(initialProperty?.id) { mutableStateOf(initialProperty?.pincode.orEmpty()) }
     var description by remember(initialProperty?.id) { mutableStateOf(initialProperty?.description.orEmpty()) }
+    var coverImageUrl by remember(initialProperty?.id) { mutableStateOf(initialProperty?.coverImageUrl.orEmpty()) }
+    var amenitiesText by remember(initialProperty?.id) { mutableStateOf(initialProperty?.amenities?.joinToString(", ").orEmpty()) }
     var monthlyRent by remember(initialProperty?.id) { mutableStateOf(initialProperty?.monthlyRent?.takeIf { it > 0 }?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: "") }
     var expandedType by remember { mutableStateOf(false) }
     var expandedGender by remember { mutableStateOf(false) }
@@ -769,43 +775,40 @@ fun OwnerAddPropertyScreen(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text("Description (optional)") },
-                    placeholder = {
-                        Text("Tell students about your property")
-                    },
+                    placeholder = { Text("Tell students about your property") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 3,
                     maxLines = 5,
                     shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = OwnerBlue
-                    )
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = OwnerBlue)
                 )
             }
 
             item {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFFEAF4FF)
-                    ),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Default.Info,
-                            contentDescription = null,
-                            tint = OwnerBlue
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            "Property photos will be available in a later update. This version saves property details only.",
-                            color = OwnerText,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
+                Text("Photos and amenities", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = OwnerText)
+                OutlinedTextField(
+                    value = coverImageUrl,
+                    onValueChange = { coverImageUrl = it.trim() },
+                    label = { Text("Cover photo URL (optional)") },
+                    placeholder = { Text("https://...") },
+                    supportingText = { Text("Add a direct HTTPS image link. Firebase Storage is not used.") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = OwnerBlue)
+                )
+                OutlinedTextField(
+                    value = amenitiesText,
+                    onValueChange = { amenitiesText = it },
+                    label = { Text("Amenities (comma separated)") },
+                    placeholder = { Text("Wi-Fi, AC, Meals, CCTV, Power backup") },
+                    supportingText = { Text("Only list facilities actually available at this property.") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 3,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = OwnerBlue)
+                )
             }
 
             if (validationError != null) {
@@ -848,6 +851,9 @@ fun OwnerAddPropertyScreen(
                             rentValue == null || rentValue <= 0.0 -> {
                                 validationError = "Please enter a valid monthly rent."
                             }
+                            coverImageUrl.isNotBlank() && !coverImageUrl.startsWith("https://", ignoreCase = true) -> {
+                                validationError = "Cover photo must use a secure HTTPS link."
+                            }
                             else -> {
                                 validationError = null
                                 onSaveProperty(
@@ -859,7 +865,13 @@ fun OwnerAddPropertyScreen(
                                         city = city.trim(),
                                         pincode = pincode,
                                         description = description.trim(),
-                                        monthlyRent = rentValue
+                                        monthlyRent = rentValue,
+                                        coverImageUrl = coverImageUrl.trim(),
+                                        amenities = amenitiesText.split(",")
+                                            .map { it.trim() }
+                                            .filter { it.isNotBlank() }
+                                            .distinct()
+                                            .take(12)
                                     )
                                 )
                             }
@@ -1001,10 +1013,11 @@ private fun OwnerStatCard(
     title: String,
     value: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {}
 ) {
     Card(
-        modifier = modifier,
+        modifier = modifier.clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)

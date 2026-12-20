@@ -1,6 +1,9 @@
 
 package com.splitstay.app.student.presentation
 
+import android.content.Intent
+import android.net.Uri
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,11 +29,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.splitstay.app.property.data.PropertyListing
 import java.util.Locale
+import coil.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,6 +69,10 @@ fun StudentPropertyDetailsScreen(
         ) {
             when {
                 property != null -> {
+                    val context = LocalContext.current
+                    val mapQuery = listOf(property.address, property.city, property.pincode)
+                        .filter { it.isNotBlank() }
+                        .joinToString(", ")
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -70,6 +80,27 @@ fun StudentPropertyDetailsScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
+                        if (property.coverImageUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = property.coverImageUrl,
+                                contentDescription = "Photo of ${property.propertyName}",
+                                modifier = Modifier.fillMaxWidth().height(220.dp),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Card(
+                                modifier = Modifier.fillMaxWidth().height(120.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text("Property photo not provided", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(20.dp),
@@ -134,6 +165,31 @@ fun StudentPropertyDetailsScreen(
                                 label = "Accommodation",
                                 value = property.genderPreference
                             )
+                            if (property.amenities.isNotEmpty()) {
+                                DetailRow(
+                                    label = "Amenities",
+                                    value = property.amenities.joinToString(" • ")
+                                )
+                            }
+                        }
+
+                        if (mapQuery.isNotBlank()) {
+                            DetailsSection(title = "Location") {
+                                Text(
+                                    "Open the property address in your maps app to check the route and nearby landmarks.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        val mapUri = Uri.parse("geo:0,0?q=${Uri.encode(mapQuery)}")
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, mapUri))
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Open location in Maps")
+                                }
+                            }
                         }
 
                         if (property.description.isNotBlank()) {

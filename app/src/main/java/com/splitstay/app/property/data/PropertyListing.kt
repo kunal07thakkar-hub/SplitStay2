@@ -13,6 +13,8 @@ data class PropertyListing(
     val pincode: String = "",
     val description: String = "",
     val monthlyRent: Double = 0.0,
+    val coverImageUrl: String = "",
+    val amenities: List<String> = emptyList(),
     val createdAt: Timestamp? = null
 )
 
@@ -24,5 +26,7 @@ data class PropertyDraft(
     val city: String,
     val pincode: String,
     val description: String,
-    val monthlyRent: Double
+    val monthlyRent: Double,
+    val coverImageUrl: String = "",
+    val amenities: List<String> = emptyList()
 )

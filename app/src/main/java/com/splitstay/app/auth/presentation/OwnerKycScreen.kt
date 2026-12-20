@@ -23,9 +23,9 @@ import com.splitstay.app.kyc.data.KycApplication
 import com.splitstay.app.kyc.presentation.KycViewModel
 import kotlinx.coroutines.launch
 
-private val KycBlue = Color(0xFF2878B8)
-private val KycBackground = Color(0xFFF8FAFC)
-private val KycText = Color(0xFF334155)
+private val KycBlue = Color(0xFF273469)
+private val KycBackground = Color(0xFFF7F6F2)
+private val KycText = Color(0xFF30364A)
 private val KycSecondary = Color(0xFF64748B)
 private val KycBorder = Color(0xFFE2E8F0)
 

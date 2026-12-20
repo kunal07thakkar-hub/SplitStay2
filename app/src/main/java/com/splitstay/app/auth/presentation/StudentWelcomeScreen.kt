@@ -24,7 +24,7 @@ fun StudentWelcomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(Color(0xFFF7F6F2))
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -42,7 +42,7 @@ fun StudentWelcomeScreen(
             text = "You're All Set!",
             fontSize = 29.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF334155)
+            color = Color(0xFF30364A)
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -51,7 +51,7 @@ fun StudentWelcomeScreen(
             text = "Welcome to SplitStay, $studentName!",
             fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF2878B8),
+            color = Color(0xFF273469),
             textAlign = TextAlign.Center
         )
 
@@ -73,7 +73,7 @@ fun StudentWelcomeScreen(
                 .height(54.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF2878B8)
+                containerColor = Color(0xFF273469)
             )
         ) {
             Text("Continue to SplitStay")

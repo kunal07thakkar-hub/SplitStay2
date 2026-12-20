@@ -10,6 +10,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object StudentAuth
 @Serializable data object OwnerAuth
 @Serializable data object EmailVerification
+@Serializable data object StudentProfile
+@Serializable data object OwnerProfile
 @Serializable data object StudentHome
 @Serializable data object StudentBookings
 @Serializable data object StudentBedInquiries

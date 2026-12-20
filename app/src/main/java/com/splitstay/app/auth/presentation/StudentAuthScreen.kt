@@ -16,9 +16,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val AuthBlue = Color(0xFF2878B8)
-private val AuthBackground = Color(0xFFF8FAFC)
-private val AuthText = Color(0xFF334155)
+private val AuthBlue = Color(0xFF273469)
+private val AuthBackground = Color(0xFFF7F6F2)
+private val AuthText = Color(0xFF30364A)
 
 @Composable
 fun StudentAuthScreen(

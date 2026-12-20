@@ -9,6 +9,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navigation
 import androidx.navigation.toRoute
 import com.splitstay.app.auth.presentation.AuthViewModel
+import com.splitstay.app.profile.presentation.AccountProfileScreen
 import com.splitstay.app.booking.presentation.BookingViewModel
 import com.splitstay.app.booking.presentation.StudentBedInquiriesScreen
 import com.splitstay.app.booking.presentation.StudentBookingsScreen
@@ -31,26 +32,41 @@ fun NavGraphBuilder.studentNavGraph(
     rentViewModel: RentViewModel
 ) {
     navigation<StudentGraph>(startDestination = StudentHome) {
+        composable<StudentProfile> {
+            val profile by authViewModel.studentProfile.collectAsState()
+            AccountProfileScreen(
+                roleLabel = "Student",
+                fullName = profile?.fullName.orEmpty(),
+                email = authViewModel.currentUserEmail.orEmpty(),
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable<StudentHome> {
             val profile by authViewModel.studentProfile.collectAsState()
             val isLoading by authViewModel.isStudentProfileLoading.collectAsState()
             val errorMessage by authViewModel.studentProfileError.collectAsState()
+            val properties by propertyViewModel.studentProperties.collectAsState()
+            val isPropertiesLoading by propertyViewModel.isStudentLoading.collectAsState()
+            val propertyError by propertyViewModel.studentErrorMessage.collectAsState()
 
             LaunchedEffect(Unit) {
                 authViewModel.loadStudentProfile()
                 bookingViewModel.observeStudentBookings()
+                propertyViewModel.observeStudentProperties()
             }
 
             StudentDashboardScreen(
                 studentName = profile?.fullName ?: "Student",
-                isLoading = isLoading,
-                errorMessage = errorMessage,
-                onRetry = { authViewModel.loadStudentProfile() },
+                isLoading = isLoading || isPropertiesLoading,
+                properties = properties,
+                errorMessage = errorMessage ?: propertyError,
+                onRetry = { authViewModel.loadStudentProfile(); propertyViewModel.retryStudentLoading() },
                 onSearchClick = { navController.navigate(StudentExplore) },
                 onBookingsClick = { navController.navigate(StudentBookings) },
+                onPropertyClick = { propertyId -> navController.navigate(StudentPropertyDetails(propertyId)) },
                 onInquiriesClick = { navController.navigate(StudentBedInquiries) },
                 onRentClick = { navController.navigate(StudentRentManagement) },
-                onProfileClick = {}
+                onProfileClick = { navController.navigate(StudentProfile) }
             )
         }
 

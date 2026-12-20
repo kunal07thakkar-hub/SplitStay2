@@ -19,11 +19,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val AccountBlue = Color(0xFF2878B8)
-private val AccountBackground = Color(0xFFF8FAFC)
-private val AccountText = Color(0xFF334155)
-private val AccountGreen = Color(0xFF10B981)
-private val AccountOrange = Color(0xFFF59E0B)
+private val AccountBlue = Color(0xFF273469)
+private val AccountBackground = Color(0xFFF7F6F2)
+private val AccountText = Color(0xFF30364A)
+private val AccountGreen = Color(0xFF2F8F68)
+private val AccountOrange = Color(0xFFE8A34A)
 
 // --------------------------------------------------
 // 1. MY BOOKINGS
@@ -266,7 +266,7 @@ fun StudentProfileScreen(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFFDCEBFA),
+                    color = Color(0xFFE5E8F2),
                     modifier = Modifier.size(62.dp)
                 ) {
                     Icon(

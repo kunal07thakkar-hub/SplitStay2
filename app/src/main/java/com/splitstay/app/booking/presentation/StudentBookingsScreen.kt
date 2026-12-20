@@ -2,12 +2,15 @@
 package com.splitstay.app.booking.presentation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,6 +22,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -65,8 +69,19 @@ fun StudentBookingsScreen(
     var bookingForExtension by remember { mutableStateOf<Booking?>(null) }
     var extensionDaysText by remember { mutableStateOf("7") }
     var expandedPaymentBookingId by remember { mutableStateOf<String?>(null) }
+    var selectedStatusFilter by remember { mutableStateOf("All") }
 
     val today = LocalDate.now()
+    val statusFilters = listOf("All", "Pending", "Approved", "Rejected", "Cancelled", "Completed")
+    val orderedBookings = state.bookings.sortedWith(
+        compareByDescending<Booking> {
+            it.status == "APPROVED" ||
+                    (it.status == "PENDING" && it.tokenPaymentStatus == TokenPaymentStatus.VERIFIED.name)
+        }.thenByDescending { it.createdAt?.toDate()?.time ?: 0L }
+    )
+    val visibleBookings = orderedBookings.filter {
+        selectedStatusFilter == "All" || it.status.equals(selectedStatusFilter, ignoreCase = true)
+    }
 
     LaunchedEffect(Unit) {
         viewModel.observeStudentBookings()
@@ -315,6 +330,20 @@ fun StudentBookingsScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                Text("Filter bookings", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    statusFilters.forEach { filter ->
+                        FilterChip(
+                            selected = selectedStatusFilter == filter,
+                            onClick = { selectedStatusFilter = filter },
+                            label = { Text(filter) }
+                        )
+                    }
+                }
+
                 state.message?.let {
                     Text(
                         text = it,
@@ -348,11 +377,20 @@ fun StudentBookingsScreen(
 
                     else -> {
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            if (visibleBookings.isEmpty()) {
+                                item {
+                                    Text(
+                                        "No " + selectedStatusFilter.lowercase() + " bookings found.",
+                                        modifier = Modifier.padding(vertical = 20.dp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                             items(
-                                items = state.bookings,
+                                items = visibleBookings,
                                 key = { it.id }
                             ) { booking ->
                                 StudentBookingCard(

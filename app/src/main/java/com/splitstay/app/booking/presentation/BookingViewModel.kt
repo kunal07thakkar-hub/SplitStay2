@@ -11,6 +11,7 @@ import com.splitstay.app.booking.data.BookingRepository
 import com.splitstay.app.booking.data.OwnerUpiProfile
 import com.splitstay.app.booking.data.PaymentAttempt
 import com.splitstay.app.booking.data.StudentBedInquiryRepository
+import com.splitstay.app.rent.data.RentRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,7 +51,8 @@ data class BookingUiState(
 class BookingViewModel(
     private val repository: BookingRepository,
     private val studentInquiryRepository: StudentBedInquiryRepository =
-        StudentBedInquiryRepository()
+        StudentBedInquiryRepository(),
+    private val rentRepository: RentRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BookingUiState())
@@ -542,14 +544,32 @@ class BookingViewModel(
         bookingId: String,
         attemptId: String
     ) {
-        submit(
-            fallback = "Unable to verify token payment.",
-            success = "Payment verified successfully. Booking is now confirmed."
-        ) {
-            repository.verifyTokenPayment(
-                bookingId = bookingId,
-                attemptId = attemptId
-            )
+        if (_uiState.value.isSubmitting) return
+
+        viewModelScope.launch {
+            startSubmission()
+            try {
+                repository.verifyTokenPayment(
+                    bookingId = bookingId,
+                    attemptId = attemptId
+                )
+
+                // Token verification confirms the booking. Generate its rent
+                // ledger immediately so the student's live rent listener can
+                // display the new booking without waiting for another owner visit.
+                val rentMessage = try {
+                    rentRepository?.generateMissingCycles()
+                    " Rent records have been refreshed."
+                } catch (rentError: Exception) {
+                    " Rent records could not be refreshed automatically; reopen Rent Management to retry."
+                }
+
+                submissionSuccess(
+                    "Payment verified successfully. Booking is now confirmed.$rentMessage"
+                )
+            } catch (e: Exception) {
+                submissionFailure(e, "Unable to verify token payment.")
+            }
         }
     }
 
@@ -670,13 +690,14 @@ class BookingViewModel(
 }
 
 class BookingViewModelFactory(
-    private val repository: BookingRepository
+    private val repository: BookingRepository,
+    private val rentRepository: RentRepository? = null
 ) : ViewModelProvider.Factory {
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(BookingViewModel::class.java)) {
-            return BookingViewModel(repository) as T
+            return BookingViewModel(repository, rentRepository = rentRepository) as T
         }
 
         throw IllegalArgumentException("Unknown ViewModel class")

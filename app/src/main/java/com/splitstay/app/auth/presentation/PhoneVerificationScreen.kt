@@ -32,7 +32,7 @@ fun PhoneVerificationScreen(
     var showNumberEditor by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    val blue = Color(0xFF2878B8)
+    val blue = Color(0xFF273469)
 
     val displayNumber = mobileNumber
         .trim()
@@ -41,7 +41,7 @@ fun PhoneVerificationScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(Color(0xFFF7F6F2))
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -59,7 +59,7 @@ fun PhoneVerificationScreen(
             text = if (isVerified) "Mobile Verified!" else "Verify Your Mobile",
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF334155)
+            color = Color(0xFF30364A)
         )
 
         Spacer(modifier = Modifier.height(12.dp))

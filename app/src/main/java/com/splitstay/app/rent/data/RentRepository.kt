@@ -4,12 +4,15 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.splitstay.app.booking.data.Booking
 import com.splitstay.app.booking.data.OwnerUpiProfile
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
 
 class RentRepository(
@@ -129,9 +132,22 @@ class RentRepository(
                         close(error)
                         return@addSnapshotListener
                     }
-                    val cycles = snapshot?.documents.orEmpty()
-                        .map(::mapCycle)
-                        .sortedByDescending { it.month }
+                    val unsortedCycles = snapshot?.documents.orEmpty().map(::mapCycle)
+                    // Keep every booking's complete ledger, but order booking
+                    // groups by when their rent ledger was first created. A
+                    // newly verified booking therefore appears before older
+                    // booking history, even when both bookings share a month.
+                    val bookingOrder = unsortedCycles
+                        .groupBy { it.bookingId }
+                        .mapValues { (_, bookingCycles) ->
+                            bookingCycles.maxOfOrNull {
+                                it.createdAt?.toDate()?.time ?: 0L
+                            } ?: 0L
+                        }
+                    val cycles = unsortedCycles.sortedWith(
+                        compareByDescending<RentCycle> { bookingOrder[it.bookingId] ?: 0L }
+                            .thenByDescending { it.month }
+                    )
                     trySend(cycles)
                 }
         } catch (e: Exception) {
@@ -161,6 +177,21 @@ class RentRepository(
             close(e)
         }
         awaitClose { registration?.remove() }
+    }.retryWhen { cause, attempt ->
+        val firestoreError = cause as? FirebaseFirestoreException
+        val isTemporary = firestoreError?.code in setOf(
+            FirebaseFirestoreException.Code.UNAVAILABLE,
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
+            FirebaseFirestoreException.Code.ABORTED
+        )
+
+        if (isTemporary) {
+            val retryDelay = (1_000L * (1L shl attempt.coerceAtMost(5L).toInt()))
+                .coerceAtMost(30_000L)
+            delay(retryDelay)
+        }
+
+        isTemporary
     }
 
     fun observePaymentAttempts(

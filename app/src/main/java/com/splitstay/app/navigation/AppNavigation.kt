@@ -81,16 +81,17 @@ fun AppNavigation(internetAvailable: Boolean) {
         factory = RoomBedViewModelFactory(roomBedRepository)
     )
 
-    // One shared booking repository and ViewModel for both roles.
-    val bookingRepository = BookingRepository(firestore = firestore, auth = firebaseAuth)
-    val bookingViewModel: BookingViewModel = viewModel(
-        factory = BookingViewModelFactory(bookingRepository)
-    )
-
-    // Separate rent ledger; token payment remains in BookingRepository.
+    // Shared rent repository is also used after owner token verification
+    // to create the newly confirmed booking's rent ledger immediately.
     val rentRepository = RentRepository(firestore = firestore, auth = firebaseAuth)
     val rentViewModel: RentViewModel = viewModel(
         factory = RentViewModelFactory(rentRepository)
+    )
+
+    // One shared booking repository and ViewModel for both roles.
+    val bookingRepository = BookingRepository(firestore = firestore, auth = firebaseAuth)
+    val bookingViewModel: BookingViewModel = viewModel(
+        factory = BookingViewModelFactory(bookingRepository, rentRepository)
     )
 
     NavHost(navController = navController, startDestination = Splash) {

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "fix/**"
+      - "release/**"
   pull_request:
     branches:
       - master

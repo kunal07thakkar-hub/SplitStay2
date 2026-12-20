@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import com.splitstay.app.property.data.PropertyListing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,16 +22,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val StudentBlue = Color(0xFF2878B8)
-private val StudentBackground = Color(0xFFF8FAFC)
-private val StudentText = Color(0xFF334155)
-private val StudentSecondary = Color(0xFF64748B)
+private val StudentBlue = Color(0xFF273469)
+private val StudentBackground = Color(0xFFF7F6F2)
+private val StudentText = Color(0xFF30364A)
+private val StudentSecondary = Color(0xFF687086)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudentDashboardScreen(
     studentName: String = "Student",
     isLoading: Boolean = false,
+    properties: List<PropertyListing> = emptyList(),
+    onPropertyClick: (String) -> Unit = {},
     errorMessage: String? = null,
     onRetry: () -> Unit = {},
     onSearchClick: () -> Unit = {},
@@ -61,7 +64,7 @@ fun StudentDashboardScreen(
                         )
                         Text("Find a place that feels like home.", color = StudentSecondary, fontSize = 13.sp)
                     }
-                    Surface(shape = CircleShape, color = Color(0xFFDCEBFA), modifier = Modifier.size(46.dp)) {
+                    Surface(shape = CircleShape, color = Color(0xFFE5E8F2), modifier = Modifier.size(46.dp)) {
                         IconButton(onClick = onProfileClick) {
                             Icon(Icons.Default.Person, contentDescription = "Profile", tint = StudentBlue)
                         }
@@ -75,7 +78,7 @@ fun StudentDashboardScreen(
                 if (errorMessage != null) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE4E1)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0D9)),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -105,10 +108,10 @@ fun StudentDashboardScreen(
                 Text("Explore by category", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = StudentText)
                 Spacer(modifier = Modifier.height(14.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item { CategoryCard("Boys PG", Icons.Default.Male, Color(0xFFEAF4FF), onSearchClick) }
-                    item { CategoryCard("Girls PG", Icons.Default.Female, Color(0xFFEDE9FE), onSearchClick) }
-                    item { CategoryCard("Hostels", Icons.Default.Apartment, Color(0xFFDCFCE7), onSearchClick) }
-                    item { CategoryCard("Shared Rooms", Icons.Default.Bed, Color(0xFFFFE4E1), onSearchClick) }
+                    item { CategoryCard("Boys PG", Icons.Default.Male, Color(0xFFE5E8F2), onSearchClick) }
+                    item { CategoryCard("Girls PG", Icons.Default.Female, Color(0xFFECEDEf), onSearchClick) }
+                    item { CategoryCard("Hostels", Icons.Default.Apartment, Color(0xFFE3F0E9), onSearchClick) }
+                    item { CategoryCard("Shared Rooms", Icons.Default.Bed, Color(0xFFFFF0D9), onSearchClick) }
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 DashboardActionCard(
@@ -133,9 +136,19 @@ fun StudentDashboardScreen(
                     Text("Popular places", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = StudentText)
                     TextButton(onClick = onSearchClick) { Text("See all", color = StudentBlue) }
                 }
-                PropertyPlaceholder("Find your next home", "Explore verified PGs and hostels near your college.")
-                Spacer(modifier = Modifier.height(14.dp))
-                PropertyPlaceholder("Comfortable stays, made simple", "Compare rent, facilities and available beds.")
+                when {
+                    properties.isNotEmpty() -> {
+                        properties.take(4).forEach { property ->
+                            DashboardPropertyCard(property = property, onClick = { onPropertyClick(property.id) })
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                    }
+                    isLoading -> Text("Finding available stays…", color = StudentSecondary, fontSize = 13.sp)
+                    else -> PropertyPlaceholder(
+                        "No properties listed yet",
+                        "New PGs and hostels will appear here when owners publish their listings."
+                    )
+                }
                 Spacer(modifier = Modifier.height(20.dp))
             }
             NavigationBar(containerColor = Color.White) {
@@ -153,7 +166,7 @@ private fun DashboardActionCard(icon: ImageVector, title: String, description: S
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF4FF))
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFE5E8F2))
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = StudentBlue, modifier = Modifier.size(30.dp))
@@ -178,6 +191,35 @@ private fun CategoryCard(title: String, icon: ImageVector, backgroundColor: Colo
         Icon(icon, contentDescription = title, tint = StudentBlue, modifier = Modifier.size(28.dp))
         Spacer(modifier = Modifier.height(8.dp))
         Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = StudentText)
+    }
+}
+
+@Composable
+private fun DashboardPropertyCard(property: PropertyListing, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(1.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(property.propertyName.ifBlank { "PG accommodation" }, fontWeight = FontWeight.SemiBold, color = StudentText)
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                listOf(property.address, property.city).filter { it.isNotBlank() }.joinToString(", ").ifBlank { property.propertyType },
+                color = StudentSecondary,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("₹${property.monthlyRent.toInt()} / month", fontWeight = FontWeight.Bold, color = StudentBlue)
+                Text("View details  ›", color = StudentBlue, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+        }
     }
 }
 

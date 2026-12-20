@@ -1304,8 +1304,14 @@ function validBedRelease(propertyId, roomId, bedId) {
         && request.resource.data.keys().hasOnly([
           "ownerUid", "propertyName", "propertyType",
           "genderPreference", "address", "city", "pincode",
-          "description", "monthlyRent", "createdAt"
-        ]);
+          "description", "monthlyRent", "coverImageUrl", "amenities", "createdAt"
+        ])
+        && (!request.resource.data.keys().hasAny(["coverImageUrl"])
+          || request.resource.data.coverImageUrl == ""
+          || request.resource.data.coverImageUrl.matches("^https://.*"))
+        && (!request.resource.data.keys().hasAny(["amenities"])
+          || (request.resource.data.amenities is list
+            && request.resource.data.amenities.size() <= 12));
 
       // Only the approved owner may edit their own property. Ownership
       // and creation metadata are immutable; deletion remains disabled.
@@ -1315,8 +1321,15 @@ function validBedRelease(propertyId, roomId, bedId) {
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           "propertyName", "propertyType", "genderPreference", "address",
-          "city", "pincode", "description", "monthlyRent"
+          "city", "pincode", "description", "monthlyRent",
+          "coverImageUrl", "amenities"
         ])
+        && (!request.resource.data.keys().hasAny(["coverImageUrl"])
+          || request.resource.data.coverImageUrl == ""
+          || request.resource.data.coverImageUrl.matches("^https://.*"))
+        && (!request.resource.data.keys().hasAny(["amenities"])
+          || (request.resource.data.amenities is list
+            && request.resource.data.amenities.size() <= 12))
         && request.resource.data.propertyName is string
         && request.resource.data.propertyName.size() > 0
         && request.resource.data.propertyType is string
@@ -1723,6 +1736,14 @@ allow update: if
             approvedOwner()
             && resource.data.ownerId == request.auth.uid
           );
+
+        // Owner-side rent generation transactionally checks whether a cycle
+        // document already exists before creating it. A missing cycle has no
+        // resource.data.ownerId, so authorize document gets through the
+        // parent booking's authoritative ownerId instead.
+        allow get: if approvedOwner()
+          && exists(bookingPath(bookingId))
+          && get(bookingPath(bookingId)).data.ownerId == request.auth.uid;
 
         // Only the property owner issues a monthly rent record. The amount is
         // capped at the monthly rent saved on the confirmed booking. A partial

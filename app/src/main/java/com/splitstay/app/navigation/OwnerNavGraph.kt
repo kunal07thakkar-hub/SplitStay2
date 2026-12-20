@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.navigation.navigation
 import com.splitstay.app.auth.presentation.AuthViewModel
+import com.splitstay.app.profile.presentation.AccountProfileScreen
 import com.splitstay.app.booking.presentation.BookingViewModel
 import com.splitstay.app.booking.presentation.OwnerBookingRequestsScreen
 import com.splitstay.app.owner.presentation.OwnerAddPropertyScreen
@@ -33,6 +34,16 @@ fun NavGraphBuilder.ownerNavGraph(
     rentViewModel: RentViewModel
 ) {
     navigation<OwnerGraph>(startDestination = OwnerHome) {
+        composable<OwnerProfile> {
+            val profile by authViewModel.ownerProfile.collectAsState()
+            AccountProfileScreen(
+                roleLabel = "Property Owner",
+                fullName = profile?.fullName.orEmpty(),
+                email = authViewModel.currentUserEmail.orEmpty(),
+                propertyName = profile?.propertyName.orEmpty(),
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable<OwnerHome> {
             val profile by authViewModel.ownerProfile.collectAsState()
             val isProfileLoading by authViewModel.isOwnerProfileLoading.collectAsState()
@@ -55,7 +66,7 @@ fun NavGraphBuilder.ownerNavGraph(
                 onBookingsClick = { navController.navigate(OwnerBookingRequests) },
                 onBedsClick = { navController.navigate(OwnerRoomBedManagement) },
                 onEarningsClick = { navController.navigate(OwnerRentManagement) },
-                onProfileClick = {}
+                onProfileClick = { navController.navigate(OwnerProfile) }
             )
         }
 
@@ -112,7 +123,7 @@ fun NavGraphBuilder.ownerNavGraph(
 
             if (property == null) {
                 androidx.compose.material3.Surface(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
-                    androidx.compose.material3.Column(
+                    Column(
                         modifier = androidx.compose.ui.Modifier.fillMaxSize().padding(24.dp),
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
                     ) {

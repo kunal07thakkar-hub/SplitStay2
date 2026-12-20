@@ -18,11 +18,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val ManagementBlue = Color(0xFF2878B8)
-private val ManagementBackground = Color(0xFFF8FAFC)
-private val ManagementText = Color(0xFF334155)
-private val ManagementGreen = Color(0xFF10B981)
-private val ManagementOrange = Color(0xFFF59E0B)
+private val ManagementBlue = Color(0xFF273469)
+private val ManagementBackground = Color(0xFFF7F6F2)
+private val ManagementText = Color(0xFF30364A)
+private val ManagementGreen = Color(0xFF2F8F68)
+private val ManagementOrange = Color(0xFFE8A34A)
 
 // --------------------------------------------------
 // 1. BOOKING MANAGEMENT
@@ -209,7 +209,7 @@ fun OwnerEarningsScreen(
 
         Card(
             colors = CardDefaults.cardColors(
-                containerColor = Color(0xFFEAF4FF)
+                containerColor = Color(0xFFE5E8F2)
             ),
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth()
@@ -385,7 +385,7 @@ fun OwnerProfileScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFFDCEBFA),
+                    color = Color(0xFFE5E8F2),
                     modifier = Modifier.size(65.dp)
                 ) {
                     Icon(

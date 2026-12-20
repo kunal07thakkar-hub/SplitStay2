@@ -23,7 +23,7 @@ fun OwnerApprovalScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(Color(0xFFF7F6F2))
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -41,7 +41,7 @@ fun OwnerApprovalScreen(
             text = "Application Under Review",
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF334155),
+            color = Color(0xFF30364A),
             textAlign = TextAlign.Center
         )
 
@@ -72,7 +72,7 @@ fun OwnerApprovalScreen(
                 .height(52.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF2878B8)
+                containerColor = Color(0xFF273469)
             )
         ) {
             Text("Check Approval Status")

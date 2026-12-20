@@ -17,10 +17,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val OwnerBlue = Color(0xFF2878B8)
-private val OwnerPurple = Color(0xFF8064B5)
-private val OwnerBackground = Color(0xFFF8FAFC)
-private val OwnerText = Color(0xFF334155)
+private val OwnerBlue = Color(0xFF273469)
+private val OwnerPurple = Color(0xFF273469)
+private val OwnerBackground = Color(0xFFF7F6F2)
+private val OwnerText = Color(0xFF30364A)
 
 @Composable
 fun OwnerAuthScreen(

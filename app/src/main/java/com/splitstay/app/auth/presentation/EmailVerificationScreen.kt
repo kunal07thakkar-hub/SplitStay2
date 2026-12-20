@@ -26,12 +26,12 @@ fun EmailVerificationScreen(
     onCheckVerification: () -> Unit = {},
     onContinue: () -> Unit = {}
 ) {
-    val blue = Color(0xFF2878B8)
+    val blue = Color(0xFF273469)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(Color(0xFFF7F6F2))
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -49,7 +49,7 @@ fun EmailVerificationScreen(
             text = "Verify Your Email",
             fontSize = 27.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF334155)
+            color = Color(0xFF30364A)
         )
 
         Spacer(modifier = Modifier.height(12.dp))
