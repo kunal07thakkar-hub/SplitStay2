@@ -7,21 +7,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val AuthBlue = Color(0xFF273469)
-private val AuthBackground = Color(0xFFF7F6F2)
-private val AuthText = Color(0xFF30364A)
-
 @Composable
 fun StudentAuthScreen(
+    onBack: () -> Unit = {},
     onSubmit: (
         fullName: String,
         email: String,
@@ -43,23 +42,28 @@ fun StudentAuthScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AuthBackground)
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+            }
+        }
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(
             text = "SplitStay",
             fontSize = 32.sp,
             fontWeight = FontWeight.Bold,
-            color = AuthBlue
+            color = MaterialTheme.colorScheme.primary
         )
 
         Text(
             text = "A Place to Stay, A Place to Belong.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 14.sp
         )
 
@@ -69,7 +73,7 @@ fun StudentAuthScreen(
             text = if (isRegister) "Create Student Account" else "Welcome Back!",
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold,
-            color = AuthText
+            color = MaterialTheme.colorScheme.onBackground
         )
 
         Text(
@@ -85,7 +89,7 @@ fun StudentAuthScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
-                containerColor = Color.White
+                containerColor = MaterialTheme.colorScheme.surface
             ),
             elevation = CardDefaults.cardElevation(3.dp)
         ) {
@@ -183,13 +187,13 @@ fun StudentAuthScreen(
                         .height(52.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AuthBlue
+                        containerColor = MaterialTheme.colorScheme.primary
                     )
                 ) {
                     if (isLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(22.dp),
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             strokeWidth = 2.dp
                         )
                     } else {
@@ -213,7 +217,7 @@ fun StudentAuthScreen(
                             "Already have an account? Login"
                         else
                             "New to SplitStay? Create Account",
-                        color = AuthBlue
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }

@@ -5,23 +5,27 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
 private val SplitStayLightColorScheme = lightColorScheme(
-    primary = BrandIndigo,
-    onPrimary = androidx.compose.ui.graphics.Color.White,
-    primaryContainer = MistBlue,
+    // Use a dark neutral for readable actions; the five approved colours remain
+    // the accent surfaces and supporting visual language.
+    primary = BrandIndigoDark,
+    onPrimary = CardWhite,
+    primaryContainer = ArcticBlue,
     onPrimaryContainer = BrandIndigoDark,
-    secondary = MutedGreen,
-    onSecondary = androidx.compose.ui.graphics.Color.White,
-    secondaryContainer = MintGreen,
+    secondary = SkyBlue,
+    onSecondary = BrandIndigoDark,
+    secondaryContainer = CoolMint,
     onSecondaryContainer = SlateText,
-    tertiary = SoftAmber,
-    onTertiary = SlateText,
+    tertiary = Lavender,
+    onTertiary = BrandIndigoDark,
+    tertiaryContainer = Periwinkle,
+    onTertiaryContainer = BrandIndigoDark,
     background = AppBackground,
     onBackground = SlateText,
     surface = CardWhite,
     onSurface = SlateText,
-    surfaceVariant = MistBlue,
+    surfaceVariant = ArcticBlue,
     onSurfaceVariant = SecondaryText,
-    outline = androidx.compose.ui.graphics.Color(0xFFD9DCE5)
+    outline = androidx.compose.ui.graphics.Color(0xFFD7E1EF)
 )
 
 @Composable

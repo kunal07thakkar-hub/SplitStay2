@@ -24,7 +24,7 @@ fun StudentWelcomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF7F6F2))
+            .background(MaterialTheme.colorScheme.background)
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -32,7 +32,7 @@ fun StudentWelcomeScreen(
         Icon(
             imageVector = Icons.Default.CheckCircle,
             contentDescription = "Registration successful",
-            tint = Color(0xFF10B981),
+            tint = MaterialTheme.colorScheme.secondary,
             modifier = Modifier.size(90.dp)
         )
 
@@ -42,7 +42,7 @@ fun StudentWelcomeScreen(
             text = "You're All Set!",
             fontSize = 29.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF30364A)
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -51,7 +51,7 @@ fun StudentWelcomeScreen(
             text = "Welcome to SplitStay, $studentName!",
             fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF273469),
+            color = MaterialTheme.colorScheme.primary,
             textAlign = TextAlign.Center
         )
 
@@ -59,7 +59,7 @@ fun StudentWelcomeScreen(
 
         Text(
             text = "Your account has been created successfully. Let's find a place where you feel at home.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             lineHeight = 23.sp
         )

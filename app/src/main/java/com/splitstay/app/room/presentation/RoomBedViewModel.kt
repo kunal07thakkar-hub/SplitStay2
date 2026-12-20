@@ -19,6 +19,46 @@ class RoomBedViewModel(
     private val repository: RoomBedRepository
 ) : ViewModel() {
 
+    data class OwnerDashboardBedCounts(
+        val available: Int = 0,
+        val occupied: Int = 0,
+        val isLoading: Boolean = false,
+        val error: String? = null
+    )
+
+    private val _ownerDashboardBedCounts = MutableStateFlow(OwnerDashboardBedCounts())
+    val ownerDashboardBedCounts: StateFlow<OwnerDashboardBedCounts> =
+        _ownerDashboardBedCounts.asStateFlow()
+
+    private var dashboardCountsJob: Job? = null
+
+    fun loadOwnerDashboardBedCounts(propertyIds: List<String>) {
+        dashboardCountsJob?.cancel()
+        if (propertyIds.isEmpty()) {
+            _ownerDashboardBedCounts.value = OwnerDashboardBedCounts()
+            return
+        }
+        dashboardCountsJob = viewModelScope.launch {
+            _ownerDashboardBedCounts.value = _ownerDashboardBedCounts.value.copy(
+                isLoading = true,
+                error = null
+            )
+            try {
+                val (available, occupied) =
+                    repository.getOwnerDashboardBedCounts(propertyIds)
+                _ownerDashboardBedCounts.value = OwnerDashboardBedCounts(
+                    available = available,
+                    occupied = occupied
+                )
+            } catch (exception: Exception) {
+                _ownerDashboardBedCounts.value = _ownerDashboardBedCounts.value.copy(
+                    isLoading = false,
+                    error = exception.localizedMessage ?: "Unable to load bed totals."
+                )
+            }
+        }
+    }
+
     // ---------------------------------------------------------
     // OWNER STATE
     // ---------------------------------------------------------

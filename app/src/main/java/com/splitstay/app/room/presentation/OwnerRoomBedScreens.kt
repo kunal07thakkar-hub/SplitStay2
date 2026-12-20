@@ -14,7 +14,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,9 +45,10 @@ import com.splitstay.app.booking.data.BedInquiry
 import com.splitstay.app.booking.data.BedInquiryStatus
 import com.splitstay.app.booking.data.Booking
 import com.splitstay.app.booking.data.BookingStatus
+import com.splitstay.app.util.displayDate
+import com.splitstay.app.util.displayDateTime
 import com.splitstay.app.booking.data.ExtensionRequestStatus
 import com.splitstay.app.booking.data.MoveOutRequestStatus
-import com.splitstay.app.booking.data.OwnerDecisionStatus
 import com.splitstay.app.booking.data.TokenPaymentStatus
 import com.splitstay.app.booking.presentation.BookingViewModel
 import com.splitstay.app.property.data.PropertyListing
@@ -54,7 +59,6 @@ import com.splitstay.app.room.data.Room
 import com.splitstay.app.room.data.RoomDraft
 import java.time.LocalDate
 import com.google.firebase.Timestamp
-import java.text.SimpleDateFormat
 import java.util.Locale
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -67,6 +71,7 @@ fun OwnerRoomBedManagementScreen(
     bookingViewModel: BookingViewModel,
     onBack: () -> Unit,
     onRefreshProperties: () -> Unit = {},
+    onOpenBookingRequests: () -> Unit = {},
     onOpenChat: (String) -> Unit
 ) {
     var selectedProperty by remember { mutableStateOf<PropertyListing?>(null) }
@@ -141,35 +146,10 @@ fun OwnerRoomBedManagementScreen(
         }
     }
 
-    // A booking remains PENDING until the student's token payment is verified.
-    // OwnerDecisionStatus determines whether the owner has already decided.
-    val pendingBookingRequests = remember(bookingsForSelectedBed) {
-        bookingsForSelectedBed.filter { booking ->
-            booking.status == BookingStatus.PENDING.name &&
-                    booking.ownerDecisionStatus == OwnerDecisionStatus.PENDING.name
-        }
-    }
-
-    // Approved by owner, but the student has not completed token payment yet.
-    val awaitingTokenPaymentBookings = remember(bookingsForSelectedBed) {
-        bookingsForSelectedBed.filter { booking ->
-            booking.status == BookingStatus.PENDING.name &&
-                    booking.ownerDecisionStatus == OwnerDecisionStatus.APPROVED.name &&
-                    booking.tokenPaymentStatus == TokenPaymentStatus.PENDING.name
-        }
-    }
-
     val currentStudentBookings = remember(bookingsForSelectedBed) {
         bookingsForSelectedBed.filter { booking ->
             booking.status == BookingStatus.APPROVED.name &&
                     booking.tokenPaymentStatus == TokenPaymentStatus.VERIFIED.name
-        }
-    }
-
-    val bookingHistory = remember(bookingsForSelectedBed) {
-        bookingsForSelectedBed.filter { booking ->
-            booking.status != BookingStatus.PENDING.name &&
-                    booking.status != BookingStatus.APPROVED.name
         }
     }
 
@@ -214,10 +194,6 @@ fun OwnerRoomBedManagementScreen(
                     Text(
                         when {
                             selectedBed != null &&
-                                    selectedBedSection == BedManagementSection.NEW_REQUESTS ->
-                                "New Inquiries & Bookings"
-
-                            selectedBed != null &&
                                     selectedBedSection == BedManagementSection.CURRENT_STUDENT ->
                                 "Current Student"
 
@@ -236,7 +212,7 @@ fun OwnerRoomBedManagementScreen(
                     )
                 },
                 navigationIcon = {
-                    TextButton(
+                    IconButton(
                         onClick = {
                             when {
                                 selectedBed != null && selectedBedSection != null ->
@@ -258,9 +234,10 @@ fun OwnerRoomBedManagementScreen(
                             }
                         }
                     ) {
-                        Text("Back")
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                actions = {}
             )
         }
     ) { padding ->
@@ -289,11 +266,6 @@ fun OwnerRoomBedManagementScreen(
                         Text(
                             "Choose a property",
                             style = MaterialTheme.typography.titleLarge
-                        )
-
-                        Text(
-                            "Select the property whose rooms and beds you want to manage.",
-                            style = MaterialTheme.typography.bodyMedium
                         )
 
                         if (propertiesLoading) {
@@ -442,7 +414,7 @@ fun OwnerRoomBedManagementScreen(
                         Text("Monthly rent: ₹${bed.monthlyRent.toInt()}")
 
                         if (bed.expectedAvailableDate.isNotBlank()) {
-                            Text("Expected availability: ${bed.expectedAvailableDate}")
+                            Text("Expected availability: ${displayDate(bed.expectedAvailableDate)}")
                         }
 
                         Text(
@@ -453,36 +425,22 @@ fun OwnerRoomBedManagementScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    selectedBedSection =
-                                        BedManagementSection.NEW_REQUESTS
-                                }
+                                .clickable(onClick = onOpenBookingRequests)
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    "New Inquiries & Booking Requests",
+                                    "Booking requests",
                                     style = MaterialTheme.typography.titleMedium
                                 )
-
                                 Text(
-                                    "${pendingBookingRequests.size} awaiting owner decision • " +
-                                            "${awaitingTokenPaymentBookings.size} awaiting token payment • " +
-                                            "${bookingState.bedInquiries.count {
-                                                it.status != BedInquiryStatus.CLOSED.name
-                                            }} open inquiries"
+                                    "Manage move-ins, token verification and student inquiries.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-
-                                Text(
-                                    "Review booking requests, track approved bookings awaiting payment, and respond to inquiries."
-                                )
-
-                                Text(
-                                    "Open",
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                Text("Open", color = MaterialTheme.colorScheme.primary)
                             }
                         }
 
@@ -515,139 +473,6 @@ fun OwnerRoomBedManagementScreen(
                                     "Open",
                                     color = MaterialTheme.colorScheme.primary
                                 )
-                            }
-                        }
-                    }
-
-                    selectedBed != null &&
-                            selectedBedSection == BedManagementSection.NEW_REQUESTS -> {
-                        val bed = selectedBed!!
-                        val room = selectedRoom!!
-
-                        Text(
-                            "${selectedProperty?.propertyName} • Room ${room.roomNumber} • Bed ${bed.bedNumber}",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-
-                        Text(
-                            "Booking Requests Awaiting Your Decision",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-
-                        Text(
-                            "Approve or reject these requests. Approval keeps the bed locked while the student completes token payment.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-
-                        when {
-                            bookingState.isLoading && bookingsForSelectedBed.isEmpty() -> {
-                                CircularProgressIndicator()
-                            }
-
-                            bookingState.error != null && bookingsForSelectedBed.isEmpty() -> {
-                                Text(
-                                    bookingState.error.orEmpty(),
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-
-                            pendingBookingRequests.isEmpty() -> {
-                                Text("No booking requests are awaiting your decision.")
-                            }
-
-                            else -> {
-                                pendingBookingRequests.forEach { booking ->
-                                    BedBookingRequestCard(
-                                        booking = booking,
-                                        isSubmitting = bookingState.isSubmitting,
-                                        onApprove = {
-                                            bookingViewModel.approveBooking(booking.id)
-                                        },
-                                        onReject = {
-                                            bookingViewModel.rejectBooking(booking.id)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        if (awaitingTokenPaymentBookings.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                "Approved — Awaiting Token Payment",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-
-                            Text(
-                                "You have approved these bookings. The bed remains locked until the student's payment is verified.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-
-                            awaitingTokenPaymentBookings.forEach { booking ->
-                                AwaitingTokenPaymentCard(booking)
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            "New Student Inquiries",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-
-                        Text(
-                            "Inquiries are separate from booking requests. They do not reserve or lock the bed.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-
-                        when {
-                            bookingState.isLoadingInquiries -> {
-                                CircularProgressIndicator()
-                            }
-
-                            bookingState.inquiryError != null -> {
-                                Text(
-                                    bookingState.inquiryError.orEmpty(),
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-
-                            bookingState.bedInquiries.isEmpty() -> {
-                                Text("No student inquiries for this bed yet.")
-                            }
-
-                            else -> {
-                                bookingState.bedInquiries.forEach { inquiry ->
-                                    BedInquiryCard(
-                                        inquiry = inquiry,
-                                        isSubmitting = bookingState.isSubmitting,
-                                        onOpenChat = {
-                                            onOpenChat(inquiry.id)
-                                        },
-                                        onUpdate = { status, reply ->
-                                            bookingViewModel.updateBedInquiry(
-                                                inquiryId = inquiry.id,
-                                                status = status,
-                                                ownerReply = reply
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        if (bookingHistory.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                "Previous Booking Records",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-
-                            bookingHistory.forEach { booking ->
-                                BookingHistoryCard(booking)
                             }
                         }
                     }
@@ -840,17 +665,13 @@ fun OwnerRoomBedManagementScreen(
 }
 
 private enum class BedManagementSection {
-    NEW_REQUESTS,
     CURRENT_STUDENT
 }
 
 private fun formatFirestoreTimestamp(timestamp: Timestamp?): String {
     if (timestamp == null) return "Not set"
 
-    return SimpleDateFormat(
-        "dd MMM yyyy, hh:mm a",
-        Locale.getDefault()
-    ).format(timestamp.toDate())
+    return displayDateTime(timestamp.toDate())
 }
 @Composable
 private fun AwaitingTokenPaymentCard(booking: Booking) {
@@ -900,7 +721,7 @@ private fun BedBookingRequestCard(
             )
 
             Text("Booking status: ${booking.status}")
-            Text("Move-in date: ${booking.moveInDate.ifBlank { "Not recorded" }}")
+            Text("Move-in date: ${booking.moveInDate.takeIf { it.isNotBlank() }?.let(::displayDate) ?: "Not recorded"}")
             Text("Monthly rent: ₹${booking.monthlyRent.toInt()}")
             Text("Phone: ${booking.studentPhone.ifBlank { "Not provided" }}")
             Text("Email: ${booking.studentEmail.ifBlank { "Not provided" }}")
@@ -942,14 +763,14 @@ private fun BookingHistoryCard(booking: Booking) {
             )
 
             Text("Booking status: ${booking.status}")
-            Text("Move-in date: ${booking.moveInDate.ifBlank { "Not recorded" }}")
+            Text("Move-in date: ${booking.moveInDate.takeIf { it.isNotBlank() }?.let(::displayDate) ?: "Not recorded"}")
 
             if (booking.approvedMoveOutDate.isNotBlank()) {
-                Text("Approved move-out: ${booking.approvedMoveOutDate}")
+                Text("Approved move-out: ${displayDate(booking.approvedMoveOutDate)}")
             }
 
             if (booking.actualVacatedDate.isNotBlank()) {
-                Text("Actual vacated date: ${booking.actualVacatedDate}")
+                Text("Actual vacated date: ${displayDate(booking.actualVacatedDate)}")
             }
 
             Text("Monthly rent: ₹${booking.monthlyRent.toInt()}")
@@ -996,7 +817,7 @@ private fun CurrentOccupantRequestCard(
             )
 
             Text("Booking status: ${booking.status}")
-            Text("Move-in date: ${booking.moveInDate}")
+            Text("Move-in date: ${displayDate(booking.moveInDate)}")
             Text("Monthly rent: ₹${booking.monthlyRent.toInt()}")
             Text("Phone: ${booking.studentPhone.ifBlank { "Not provided" }}")
             Text("Email: ${booking.studentEmail.ifBlank { "Not provided" }}")
@@ -1007,11 +828,11 @@ private fun CurrentOccupantRequestCard(
             )
 
             if (booking.requestedMoveOutDate.isNotBlank()) {
-                Text("Requested move-out date: ${booking.requestedMoveOutDate}")
+                Text("Requested move-out date: ${displayDate(booking.requestedMoveOutDate)}")
             }
 
             if (booking.approvedMoveOutDate.isNotBlank()) {
-                Text("Approved move-out date: ${booking.approvedMoveOutDate}")
+                Text("Approved move-out date: ${displayDate(booking.approvedMoveOutDate)}")
             }
 
             if (hasPendingMoveOut) {
@@ -1053,7 +874,7 @@ private fun CurrentOccupantRequestCard(
 
                 if (booking.requestedExtensionMoveOutDate.isNotBlank()) {
                     Text(
-                        "Proposed extended move-out date: ${booking.requestedExtensionMoveOutDate}"
+                        "Proposed extended move-out date: ${displayDate(booking.requestedExtensionMoveOutDate)}"
                     )
                 }
 
@@ -1092,7 +913,7 @@ private fun CurrentOccupantRequestCard(
 
                 if (booking.extensionRequestStatus == ExtensionRequestStatus.APPROVED.name) {
                     Text(
-                        "Extension approved. New move-out date: ${booking.approvedMoveOutDate}",
+                        "Extension approved. New move-out date: ${displayDate(booking.approvedMoveOutDate)}",
                         color = MaterialTheme.colorScheme.primary
                     )
                 } else if (booking.extensionRequestStatus == ExtensionRequestStatus.REJECTED.name) {
@@ -1105,17 +926,17 @@ private fun CurrentOccupantRequestCard(
             }
 
             if (booking.bedAvailableFrom.isNotBlank()) {
-                Text("Bed available from: ${booking.bedAvailableFrom}")
+                Text("Bed available from: ${displayDate(booking.bedAvailableFrom)}")
             }
 
             if (booking.actualVacatedDate.isNotBlank()) {
                 Text(
-                    "Student vacated on: ${booking.actualVacatedDate}",
+                    "Student vacated on: ${displayDate(booking.actualVacatedDate)}",
                     color = MaterialTheme.colorScheme.primary
                 )
 
                 Text(
-                    "Bed availability date: ${booking.bedAvailableFrom.ifBlank { "Not recorded" }}"
+                    "Bed availability date: ${booking.bedAvailableFrom.takeIf { it.isNotBlank() }?.let(::displayDate) ?: "Not recorded"}"
                 )
             } else if (canConfirmEarlyVacancy) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -1164,10 +985,10 @@ private fun BedInquiryCard(
                 style = MaterialTheme.typography.titleSmall
             )
 
-            Text("Preferred move-in: ${inquiry.requestedMoveInDate}")
+            Text("Preferred move-in: ${displayDate(inquiry.requestedMoveInDate)}")
             Text(
                 "Expected bed availability: " +
-                        inquiry.expectedAvailableDate.ifBlank { "Not yet confirmed" }
+                        inquiry.expectedAvailableDate.takeIf { it.isNotBlank() }?.let(::displayDate) ?: "Not yet confirmed"
             )
             Text("Phone: ${inquiry.studentPhone.ifBlank { "Not provided" }}")
             Text("Email: ${inquiry.studentEmail.ifBlank { "Not provided" }}")
@@ -1465,7 +1286,7 @@ private fun BedManagementCard(
             Text("Status: ${status.name.replace('_', ' ')}")
 
             if (bed.expectedAvailableDate.isNotBlank()) {
-                Text("Expected availability: ${bed.expectedAvailableDate}")
+                Text("Expected availability: ${displayDate(bed.expectedAvailableDate)}")
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

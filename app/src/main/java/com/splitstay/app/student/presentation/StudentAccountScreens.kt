@@ -19,12 +19,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val AccountBlue = Color(0xFF273469)
-private val AccountBackground = Color(0xFFF7F6F2)
-private val AccountText = Color(0xFF30364A)
-private val AccountGreen = Color(0xFF2F8F68)
-private val AccountOrange = Color(0xFFE8A34A)
-
 // --------------------------------------------------
 // 1. MY BOOKINGS
 // --------------------------------------------------
@@ -42,26 +36,26 @@ fun StudentMyBookingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AccountBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Text(
             "My Bookings",
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
-            color = AccountText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Text(
             "Manage your stays and booking requests.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp, bottom = 20.dp)
         )
 
         ScrollableTabRow(
             selectedTabIndex = tabs.indexOf(selectedTab),
-            containerColor = AccountBackground,
+            containerColor = MaterialTheme.colorScheme.background,
             edgePadding = 0.dp
         ) {
             tabs.forEach { tab ->
@@ -84,18 +78,18 @@ fun StudentMyBookingsScreen(
                 Icon(
                     Icons.Default.BookmarkBorder,
                     contentDescription = null,
-                    tint = AccountBlue,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(54.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     "No $selectedTab bookings yet",
                     fontWeight = FontWeight.SemiBold,
-                    color = AccountText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     "Your bookings will appear here.",
-                    color = Color(0xFF64748B),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 6.dp)
                 )
@@ -116,7 +110,7 @@ fun StudentBookingDetailsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AccountBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -127,7 +121,7 @@ fun StudentBookingDetailsScreen(
                 "Booking Details",
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                color = AccountText
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
 
@@ -138,14 +132,14 @@ fun StudentBookingDetailsScreen(
                 "Sunrise Student Residency",
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
-                color = AccountText
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 "Booking ID: $bookingId",
-                color = AccountBlue,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 8.dp)
             )
-            StatusChip("Awaiting confirmation", AccountOrange)
+            StatusChip("Awaiting confirmation", MaterialTheme.colorScheme.tertiary)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -171,7 +165,7 @@ fun StudentBookingDetailsScreen(
 
         Text(
             "Live booking and payment information will be loaded from your account.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp
         )
     }
@@ -188,19 +182,19 @@ fun StudentSavedPropertiesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AccountBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Text(
             "Saved Properties",
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
-            color = AccountText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Text(
             "Your favourite stays in one place.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp, bottom = 24.dp)
         )
 
@@ -212,18 +206,18 @@ fun StudentSavedPropertiesScreen(
                 Icon(
                     Icons.Default.FavoriteBorder,
                     contentDescription = null,
-                    tint = AccountBlue,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(58.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     "No saved properties yet",
                     fontWeight = FontWeight.SemiBold,
-                    color = AccountText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     "Tap the heart icon on a property to save it.",
-                    color = Color(0xFF64748B),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 6.dp)
                 )
@@ -248,14 +242,14 @@ fun StudentProfileScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AccountBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Text(
             "My Profile",
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
-            color = AccountText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -266,13 +260,13 @@ fun StudentProfileScreen(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFFE5E8F2),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.size(62.dp)
                 ) {
                     Icon(
                         Icons.Default.Person,
                         null,
-                        tint = AccountBlue,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(15.dp)
                     )
                 }
@@ -282,11 +276,11 @@ fun StudentProfileScreen(
                         studentName,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AccountText
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         "Student Account",
-                        color = Color(0xFF64748B),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp
                     )
                 }
@@ -337,19 +331,19 @@ fun StudentSupportSettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AccountBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Text(
             "Support & Settings",
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold,
-            color = AccountText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Text(
             "Manage your account and get assistance.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp, bottom = 24.dp)
         )
 
@@ -387,7 +381,7 @@ fun StudentSupportSettingsScreen(
 
         Text(
             "SplitStay • A Place to Stay, A Place to Belong.",
-            color = Color(0xFF94A3B8),
+            color = MaterialTheme.colorScheme.outline,
             fontSize = 12.sp
         )
     }
@@ -426,10 +420,10 @@ private fun AccountInfoRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, color = Color(0xFF64748B))
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             value,
-            color = AccountText,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Medium
         )
     }
@@ -476,19 +470,19 @@ private fun AccountMenuItem(
             modifier = Modifier.padding(17.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, null, tint = AccountBlue)
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
             Text(
                 title,
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 14.dp),
-                color = AccountText,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Medium
             )
             Icon(
                 Icons.Default.ChevronRight,
                 null,
-                tint = Color(0xFF94A3B8)
+                tint = MaterialTheme.colorScheme.outline
             )
         }
     }

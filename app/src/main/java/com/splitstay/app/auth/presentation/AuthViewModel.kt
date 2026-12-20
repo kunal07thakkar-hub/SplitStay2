@@ -1,6 +1,9 @@
 
 package com.splitstay.app.auth.presentation
 
+import android.content.Context
+import com.google.firebase.FirebaseApp
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.splitstay.app.auth.data.FirebaseAuthRepository
@@ -109,6 +112,46 @@ class AuthViewModel(
 
     private var studentProfileJob: Job? = null
     private var ownerProfileJob: Job? = null
+
+    // Registration metadata is persisted so an interrupted email-verification
+    // step can resume after the app is closed. Passwords are never stored.
+    private val registrationPreferences by lazy {
+        FirebaseApp.getInstance().applicationContext.getSharedPreferences(
+            "splitstay_registration",
+            Context.MODE_PRIVATE
+        )
+    }
+
+    private fun persistRegistrationDraft(draft: RegistrationDraft) {
+        registrationPreferences.edit()
+            .putString("role", draft.role.name)
+            .putString("fullName", draft.fullName)
+            .putString("email", draft.email)
+            .putString("mobileNumber", draft.mobileNumber)
+            .putString("propertyName", draft.propertyName)
+            .apply()
+    }
+
+    private fun restoreRegistrationDraft(): RegistrationDraft? {
+        val preferences = registrationPreferences
+        val roleValue = preferences.getString("role", null) ?: return null
+        val role = runCatching { AccountRole.valueOf(roleValue) }.getOrNull() ?: return null
+        val fullName = preferences.getString("fullName", null) ?: return null
+        val email = preferences.getString("email", null) ?: return null
+        val mobile = preferences.getString("mobileNumber", null) ?: return null
+        return RegistrationDraft(
+            role = role,
+            fullName = fullName,
+            email = email,
+            mobileNumber = mobile,
+            propertyName = preferences.getString("propertyName", null)
+        )
+    }
+
+    private fun clearRegistrationDraft() {
+        registrationPreferences.edit().clear().apply()
+        _registrationDraft.value = null
+    }
 
     /**
      * Starts a continuous listener for the signed-in student's profile.
@@ -292,14 +335,14 @@ class AuthViewModel(
         _ownerProfileError.value = null
     }
 
-    fun updatePersonalDetails(fullName: String, phoneNumber: String) {
+    fun updatePersonalDetails(fullName: String) {
         if (_isProfileUpdating.value) return
         viewModelScope.launch {
             _isProfileUpdating.value = true
             _profileUpdateMessage.value = null
             _profileUpdateError.value = null
             try {
-                val updated = userRepository.updatePersonalDetails(fullName, phoneNumber)
+                val updated = userRepository.updatePersonalDetails(fullName)
                 if (updated.role == "STUDENT") _studentProfile.value = updated
                 if (updated.role == "OWNER") _ownerProfile.value = updated
                 repository.currentUser?.updateProfile(
@@ -340,7 +383,7 @@ class AuthViewModel(
         stopProfileObservers()
         repository.signOut()
         _uiState.value = AuthUiState.Idle
-        _registrationDraft.value = null
+        clearRegistrationDraft()
         _profileUpdateMessage.value = null
         _profileUpdateError.value = null
     }
@@ -438,12 +481,68 @@ class AuthViewModel(
                 )
 
                 _registrationDraft.value = draft
+                persistRegistrationDraft(draft)
                 _uiState.value = AuthUiState.VerificationEmailSent
 
             } catch (exception: Exception) {
                 _uiState.value = AuthUiState.Error(
                     exception.localizedMessage
                         ?: "Registration failed. Please try again."
+                )
+            }
+        }
+    }
+
+    /**
+     * Restores the Firebase-persisted account after an application restart.
+     * Firebase Auth keeps the credential session; this resolves the account's
+     * current role and authorization status from Firestore before navigation.
+     */
+    fun restoreExistingSession() {
+        if (_uiState.value == AuthUiState.Loading) return
+        viewModelScope.launch {
+            _uiState.value = AuthUiState.Loading
+            try {
+                val user = repository.refreshCurrentUser()
+                if (user == null) {
+                    _uiState.value = AuthUiState.Error("No signed-in account was found.")
+                    return@launch
+                }
+                if (!user.isEmailVerified) {
+                    _registrationDraft.value = restoreRegistrationDraft()
+                    _uiState.value = AuthUiState.EmailVerificationRequired
+                    return@launch
+                }
+                user.getIdToken(true).await()
+                val profile = userRepository.getUserProfile(user.uid)
+                if (profile == null) {
+                    val pendingDraft = restoreRegistrationDraft()
+                    if (pendingDraft != null) {
+                        _registrationDraft.value = pendingDraft
+                        _uiState.value = AuthUiState.EmailVerified
+                        return@launch
+                    }
+                    throw IllegalStateException(
+                        "Your account profile is not complete. Please contact support."
+                    )
+                }
+                clearRegistrationDraft()
+                _uiState.value = when {
+                    profile.role == "STUDENT" && profile.accountStatus == "ACTIVE" ->
+                        AuthUiState.StudentProfileReady
+                    profile.role == "OWNER" && profile.accountStatus == "PENDING_KYC" ->
+                        AuthUiState.OwnerKycRequired
+                    profile.role == "OWNER" && profile.accountStatus in listOf("PENDING_APPROVAL", "REJECTED") ->
+                        AuthUiState.OwnerPendingApproval
+                    profile.role == "OWNER" && profile.accountStatus == "APPROVED" ->
+                        AuthUiState.OwnerProfileReady
+                    profile.role == "ADMIN" && profile.accountStatus == "ACTIVE" ->
+                        AuthUiState.AdminReady
+                    else -> AuthUiState.Error("Your account is not currently active.")
+                }
+            } catch (exception: Exception) {
+                _uiState.value = AuthUiState.Error(
+                    exception.localizedMessage ?: "Could not restore your session. Please try again."
                 )
             }
         }
@@ -631,7 +730,7 @@ class AuthViewModel(
                         AuthUiState.OwnerKycRequired
                 }
 
-                _registrationDraft.value = null
+                clearRegistrationDraft()
 
             } catch (exception: Exception) {
                 _uiState.value = AuthUiState.Error(

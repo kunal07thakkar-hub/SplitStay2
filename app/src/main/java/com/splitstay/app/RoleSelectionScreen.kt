@@ -26,7 +26,7 @@ fun RoleSelectionScreen(
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Color(0xFFF8FAFC)
+        color = MaterialTheme.colorScheme.background
     ) {
         Column(
             modifier = Modifier
@@ -41,7 +41,7 @@ fun RoleSelectionScreen(
                 text = "SplitStay",
                 fontSize = 38.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF3978B8)
+                color = MaterialTheme.colorScheme.primary
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -49,7 +49,7 @@ fun RoleSelectionScreen(
             Text(
                 text = "A Place to Stay, A Place to Belong.",
                 fontSize = 14.sp,
-                color = Color(0xFF64748B),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
 
@@ -63,12 +63,12 @@ fun RoleSelectionScreen(
                     Icon(
                         imageVector = Icons.Default.School,
                         contentDescription = "Student",
-                        tint = Color(0xFF3978B8),
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(38.dp)
                     )
                 },
-                cardColor = Color(0xFFEAF4FF),
-                borderColor = Color(0xFFBBD7F0),
+                cardColor = MaterialTheme.colorScheme.primaryContainer,
+                borderColor = MaterialTheme.colorScheme.primaryContainer,
                 onClick = onStudentClick
             )
 
@@ -82,12 +82,12 @@ fun RoleSelectionScreen(
                     Icon(
                         imageVector = Icons.Default.Apartment,
                         contentDescription = "Property Owner",
-                        tint = Color(0xFF7561B5),
+                        tint = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.size(38.dp)
                     )
                 },
-                cardColor = Color(0xFFEDE9FE),
-                borderColor = Color(0xFFC4B5FD),
+                cardColor = MaterialTheme.colorScheme.tertiaryContainer,
+                borderColor = MaterialTheme.colorScheme.tertiaryContainer,
                 onClick = onOwnerClick
             )
         }
@@ -110,7 +110,7 @@ fun RoleCard(
             .clickable { onClick() },
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White
+            containerColor = MaterialTheme.colorScheme.surface
         ),
         border = BorderStroke(1.dp, borderColor),
         elevation = CardDefaults.cardElevation(
@@ -144,7 +144,7 @@ fun RoleCard(
                     text = title,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF334155)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Spacer(modifier = Modifier.height(7.dp))
@@ -153,7 +153,7 @@ fun RoleCard(
                     text = description,
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
-                    color = Color(0xFF64748B)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

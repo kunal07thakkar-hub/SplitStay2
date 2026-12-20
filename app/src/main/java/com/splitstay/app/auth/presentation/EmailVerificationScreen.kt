@@ -26,12 +26,12 @@ fun EmailVerificationScreen(
     onCheckVerification: () -> Unit = {},
     onContinue: () -> Unit = {}
 ) {
-    val blue = Color(0xFF273469)
+    val blue = MaterialTheme.colorScheme.primary
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF7F6F2))
+            .background(MaterialTheme.colorScheme.background)
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -49,14 +49,14 @@ fun EmailVerificationScreen(
             text = "Verify Your Email",
             fontSize = 27.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF30364A)
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
             text = "We've sent a verification link to:",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
 
@@ -82,7 +82,7 @@ fun EmailVerificationScreen(
         if (isVerified) {
             Text(
                 text = "Your email has been verified successfully!",
-                color = Color(0xFF15803D),
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center
             )
@@ -117,7 +117,7 @@ fun EmailVerificationScreen(
                 if (isLoading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(22.dp),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.surface,
                         strokeWidth = 2.dp
                     )
                 } else {

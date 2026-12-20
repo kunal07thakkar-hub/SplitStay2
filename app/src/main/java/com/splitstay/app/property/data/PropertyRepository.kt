@@ -21,6 +21,11 @@ class PropertyRepository(
             ?: throw IllegalStateException("Please sign in again.")
 
         user.reload().await()
+        // Firestore rules read email_verified from the ID token, not the
+        // locally refreshed FirebaseUser object. Force a token refresh before
+        // property writes so a recently verified owner is not denied by a
+        // stale email_verified claim.
+        user.getIdToken(true).await()
 
         if (!user.isEmailVerified) {
             throw IllegalStateException(
@@ -70,6 +75,8 @@ class PropertyRepository(
             ?: throw IllegalStateException("Please sign in again.")
 
         user.reload().await()
+        // Keep the Firestore email_verified claim in sync with Firebase Auth.
+        user.getIdToken(true).await()
         if (!user.isEmailVerified) {
             throw IllegalStateException("Please verify your email before editing a property.")
         }

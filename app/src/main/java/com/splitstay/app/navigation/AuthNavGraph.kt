@@ -15,6 +15,7 @@ import com.splitstay.app.auth.presentation.OwnerAuthScreen
 
 fun NavGraphBuilder.authNavGraph(
     authViewModel: AuthViewModel,
+    onBackToRoleSelection: () -> Unit,
     onRegistrationNeedsVerification: () -> Unit,
     onStudentReady: () -> Unit,
     onOwnerKycRequired: () -> Unit,
@@ -54,6 +55,7 @@ fun NavGraphBuilder.authNavGraph(
             }
 
             StudentAuthScreen(
+                onBack = onBackToRoleSelection,
                 isLoading = uiState is AuthUiState.Loading,
 
                 errorMessage =
@@ -107,6 +109,7 @@ fun NavGraphBuilder.authNavGraph(
             }
 
             OwnerAuthScreen(
+                onBack = onBackToRoleSelection,
                 isLoading = uiState is AuthUiState.Loading,
 
                 errorMessage =

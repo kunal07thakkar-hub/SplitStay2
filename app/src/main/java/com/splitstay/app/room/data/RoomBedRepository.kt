@@ -17,11 +17,42 @@ class RoomBedRepository(
     private val auth: FirebaseAuth
 ) {
 
+    /**
+     * Loads the owner's aggregate bed counts across all owned properties.
+     * Only AVAILABLE and OCCUPIED are shown as dashboard KPIs; locked and
+     * notice beds are intentionally excluded from both totals.
+     */
+    suspend fun getOwnerDashboardBedCounts(propertyIds: List<String>): Pair<Int, Int> {
+        var available = 0
+        var occupied = 0
+        propertyIds.distinct().forEach { propertyId ->
+            val ownerUid = verifyOwner(propertyId)
+            val rooms = roomsCollection(propertyId)
+                .whereEqualTo("ownerUid", ownerUid)
+                .get()
+                .await()
+            rooms.documents.forEach { room ->
+                val beds = bedsCollection(propertyId, room.id)
+                    .whereEqualTo("ownerUid", ownerUid)
+                    .get()
+                    .await()
+                beds.documents.forEach { bed ->
+                    when (bed.getString("status")) {
+                        BedStatus.AVAILABLE.name -> available++
+                        BedStatus.OCCUPIED.name -> occupied++
+                    }
+                }
+            }
+        }
+        return available to occupied
+    }
+
     private suspend fun verifyOwner(propertyId: String): String {
         val user = auth.currentUser
             ?: throw IllegalStateException("Please sign in again.")
 
         user.reload().await()
+        user.getIdToken(true).await()
 
         if (!user.isEmailVerified) {
             throw IllegalStateException("Please verify your email.")

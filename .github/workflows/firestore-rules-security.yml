@@ -9,6 +9,7 @@ on:
     branches:
       - "fix/**"
       - "release/**"
+      - "ui/**"
   pull_request:
     branches:
       - master

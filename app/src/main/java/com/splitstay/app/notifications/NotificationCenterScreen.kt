@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -22,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,7 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import java.text.DateFormat
+import com.splitstay.app.util.displayDateTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,7 +57,9 @@ fun NotificationCenterScreen(
             TopAppBar(
                 title = { Text("Notifications") },
                 navigationIcon = {
-                    OutlinedButton(onClick = onBack) { Text("Back") }
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
                 },
                 actions = {
                     if (unreadCount > 0) {
@@ -64,8 +71,13 @@ fun NotificationCenterScreen(
             )
         }
     ) { padding ->
+        PullToRefreshBox(
+            isRefreshing = isLoading,
+            onRefresh = { viewModel.observe() },
+            modifier = Modifier.fillMaxSize().padding(padding)
+        ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
@@ -101,10 +113,6 @@ fun NotificationCenterScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text("No notifications yet", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Booking, payment and property updates will appear here.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
                 else -> {
@@ -142,8 +150,7 @@ fun NotificationCenterScreen(
                                     Text(notification.body, style = MaterialTheme.typography.bodyMedium)
                                     notification.createdAt?.let {
                                         Text(
-                                            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-                                                .format(it.toDate()),
+                                            displayDateTime(it.toDate()),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -155,6 +162,7 @@ fun NotificationCenterScreen(
                 }
             }
             Spacer(Modifier.padding(bottom = 4.dp))
+        }
         }
     }
 }

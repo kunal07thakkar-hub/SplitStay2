@@ -18,12 +18,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val BookingBlue = Color(0xFF2878B8)
-private val BookingBackground = Color(0xFFF8FAFC)
-private val BookingText = Color(0xFF334155)
-private val BookingGreen = Color(0xFF10B981)
-private val BookingOrange = Color(0xFFF59E0B)
-
 private enum class BedStatus {
     AVAILABLE, NOTICE, LOCKED, OCCUPIED
 }
@@ -46,7 +40,7 @@ fun StudentPropertyDetailsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(BookingBackground)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Row(
             modifier = Modifier
@@ -62,7 +56,7 @@ fun StudentPropertyDetailsScreen(
                 "Property Details",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                color = BookingText
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
 
@@ -77,7 +71,7 @@ fun StudentPropertyDetailsScreen(
                         .fillMaxWidth()
                         .height(190.dp)
                         .background(
-                            Color(0xFFDCEBFA),
+                            MaterialTheme.colorScheme.primaryContainer,
                             RoundedCornerShape(20.dp)
                         ),
                     contentAlignment = Alignment.Center
@@ -86,12 +80,12 @@ fun StudentPropertyDetailsScreen(
                         Icon(
                             Icons.Default.Apartment,
                             contentDescription = null,
-                            tint = BookingBlue,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(55.dp)
                         )
                         Text(
                             "Property photos will appear here",
-                            color = BookingBlue,
+                            color = MaterialTheme.colorScheme.primary,
                             fontSize = 13.sp
                         )
                     }
@@ -103,7 +97,7 @@ fun StudentPropertyDetailsScreen(
                     propertyName,
                     fontSize = 23.sp,
                     fontWeight = FontWeight.Bold,
-                    color = BookingText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Row(
@@ -113,11 +107,11 @@ fun StudentPropertyDetailsScreen(
                     Icon(
                         Icons.Default.LocationOn,
                         contentDescription = null,
-                        tint = BookingBlue
+                        tint = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         "Property location will appear here",
-                        color = Color(0xFF64748B),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp
                     )
                 }
@@ -128,8 +122,8 @@ fun StudentPropertyDetailsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    DetailTag("Verified Property", Color(0xFFDCFCE7))
-                    DetailTag("Beds available", Color(0xFFEAF4FF))
+                    DetailTag("Verified Property", MaterialTheme.colorScheme.secondaryContainer)
+                    DetailTag("Beds available", MaterialTheme.colorScheme.primaryContainer)
                 }
             }
 
@@ -138,11 +132,11 @@ fun StudentPropertyDetailsScreen(
                     "About this property",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = BookingText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     "Property description, house rules and important information will be displayed here once the owner publishes the listing.",
-                    color = Color(0xFF64748B),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 21.sp,
                     modifier = Modifier.padding(top = 8.dp)
                 )
@@ -153,7 +147,7 @@ fun StudentPropertyDetailsScreen(
                     "Facilities & Amenities",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = BookingText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Column(
@@ -173,12 +167,12 @@ fun StudentPropertyDetailsScreen(
                     "Rent & Charges",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = BookingText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Card(
                     colors = CardDefaults.cardColors(
-                        containerColor = Color.White
+                        containerColor = MaterialTheme.colorScheme.surface
                     ),
                     shape = RoundedCornerShape(16.dp)
                 ) {
@@ -199,7 +193,7 @@ fun StudentPropertyDetailsScreen(
                 .height(54.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = BookingBlue
+                containerColor = MaterialTheme.colorScheme.primary
             )
         ) {
             Text("View Rooms & Available Beds")
@@ -230,7 +224,7 @@ fun StudentBedSelectionScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(BookingBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -241,29 +235,29 @@ fun StudentBedSelectionScreen(
                 "Choose Your Bed",
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                color = BookingText
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
 
         Text(
             "Select a room and choose an available bed.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 12.dp)
         )
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     "Room A — Shared Accommodation",
                     fontWeight = FontWeight.SemiBold,
-                    color = BookingText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     "Monthly rent: To be confirmed",
-                    color = Color(0xFF64748B),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 5.dp)
                 )
@@ -273,7 +267,7 @@ fun StudentBedSelectionScreen(
                 Text(
                     "Select a bed",
                     fontWeight = FontWeight.SemiBold,
-                    color = BookingText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -312,16 +306,16 @@ fun StudentBedSelectionScreen(
         Text(
             "Bed status",
             fontWeight = FontWeight.SemiBold,
-            color = BookingText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(modifier = Modifier.height(10.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LegendRow(BookingGreen, "Available")
-            LegendRow(BookingOrange, "Notice period")
-            LegendRow(Color(0xFFF97316), "Temporarily locked")
-            LegendRow(Color(0xFF94A3B8), "Occupied")
+            LegendRow(MaterialTheme.colorScheme.secondary, "Available")
+            LegendRow(MaterialTheme.colorScheme.tertiary, "Notice period")
+            LegendRow(MaterialTheme.colorScheme.tertiary, "Temporarily locked")
+            LegendRow(MaterialTheme.colorScheme.outline, "Occupied")
         }
 
         Spacer(modifier = Modifier.weight(1f))
@@ -334,7 +328,7 @@ fun StudentBedSelectionScreen(
                 .height(54.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = BookingBlue
+                containerColor = MaterialTheme.colorScheme.primary
             )
         ) {
             Text("Continue with Bed $selectedBed")
@@ -363,7 +357,7 @@ fun StudentBookingSummaryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(BookingBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -374,14 +368,14 @@ fun StudentBookingSummaryScreen(
                 "Booking Summary",
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                color = BookingText
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(
@@ -392,11 +386,11 @@ fun StudentBookingSummaryScreen(
                     "Sunrise Student Residency",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = BookingText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     "Selected bed: $selectedBed",
-                    color = BookingBlue,
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
 
@@ -405,7 +399,7 @@ fun StudentBookingSummaryScreen(
                 Text(
                     "Booking duration",
                     fontWeight = FontWeight.SemiBold,
-                    color = BookingText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Row(
@@ -438,7 +432,7 @@ fun StudentBookingSummaryScreen(
                 Text(
                     "Payment breakdown",
                     fontWeight = FontWeight.SemiBold,
-                    color = BookingText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 PriceRow("Monthly rent × $months", "₹${monthlyRent * months}")
@@ -459,7 +453,7 @@ fun StudentBookingSummaryScreen(
 
         Text(
             "The final amount, taxes and refundable deposit will be confirmed using the owner's published pricing and booking policy.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp,
             lineHeight = 18.sp
         )
@@ -473,7 +467,7 @@ fun StudentBookingSummaryScreen(
                 .height(54.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = BookingBlue
+                containerColor = MaterialTheme.colorScheme.primary
             )
         ) {
             Text("Continue to Booking Confirmation")
@@ -494,20 +488,20 @@ fun StudentBookingConfirmationScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(BookingBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Surface(
-            color = Color(0xFFDCFCE7),
+            color = MaterialTheme.colorScheme.secondaryContainer,
             shape = CircleShape,
             modifier = Modifier.size(100.dp)
         ) {
             Icon(
                 Icons.Default.CheckCircle,
                 contentDescription = "Booking submitted",
-                tint = BookingGreen,
+                tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.padding(20.dp)
             )
         }
@@ -518,33 +512,33 @@ fun StudentBookingConfirmationScreen(
             "Booking Request Created!",
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold,
-            color = BookingText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
             "Your booking request has been submitted. You can check its current status in My Bookings.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = 22.sp
         )
 
         Spacer(modifier = Modifier.height(24.dp))
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text(
                     "Booking reference",
-                    color = Color(0xFF64748B),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp
                 )
                 Text(
                     bookingId,
-                    color = BookingBlue,
+                    color = MaterialTheme.colorScheme.primary,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 6.dp)
@@ -552,7 +546,7 @@ fun StudentBookingConfirmationScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     "Status: Awaiting confirmation",
-                    color = BookingOrange,
+                    color = MaterialTheme.colorScheme.tertiary,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -567,14 +561,14 @@ fun StudentBookingConfirmationScreen(
                 .height(52.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = BookingBlue
+                containerColor = MaterialTheme.colorScheme.primary
             )
         ) {
             Text("View My Bookings")
         }
 
         TextButton(onClick = onGoHome) {
-            Text("Back to Home", color = BookingBlue)
+            Text("Back to Home", color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -598,7 +592,7 @@ private fun DetailTag(
                 horizontal = 12.dp,
                 vertical = 8.dp
             ),
-            color = BookingText,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium
         )
@@ -611,11 +605,11 @@ private fun AmenityRow(
     title: String
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = BookingBlue)
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
         Text(
             title,
             modifier = Modifier.padding(start = 12.dp),
-            color = BookingText
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -632,12 +626,12 @@ private fun PriceRow(
     ) {
         Text(
             title,
-            color = if (emphasized) BookingText else Color(0xFF64748B),
+            color = if (emphasized) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Normal
         )
         Text(
             amount,
-            color = BookingText,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium
         )
     }
@@ -651,16 +645,16 @@ private fun BedCard(
     onClick: () -> Unit
 ) {
     val bedColor = when (bed.status) {
-        BedStatus.AVAILABLE -> BookingGreen
-        BedStatus.NOTICE -> BookingOrange
-        BedStatus.LOCKED -> Color(0xFFF97316)
-        BedStatus.OCCUPIED -> Color(0xFF94A3B8)
+        BedStatus.AVAILABLE -> MaterialTheme.colorScheme.secondary
+        BedStatus.NOTICE -> MaterialTheme.colorScheme.tertiary
+        BedStatus.LOCKED -> MaterialTheme.colorScheme.tertiary
+        BedStatus.OCCUPIED -> MaterialTheme.colorScheme.outline
     }
 
     Column(
         modifier = modifier
             .background(
-                if (selected) Color(0xFFDCEBFA) else Color.White,
+                if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                 RoundedCornerShape(14.dp)
             )
             .clickable(
@@ -678,7 +672,7 @@ private fun BedCard(
         )
         Text(
             bed.number,
-            color = BookingText,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 6.dp)
         )
@@ -703,7 +697,7 @@ private fun LegendRow(
         )
         Text(
             label,
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
             modifier = Modifier.padding(start = 10.dp)
         )

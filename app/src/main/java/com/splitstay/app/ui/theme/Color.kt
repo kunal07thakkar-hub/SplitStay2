@@ -2,30 +2,33 @@ package com.splitstay.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// SplitStay brand palette: Deep Indigo + Warm White.
-val BrandIndigo = Color(0xFF273469)
-val BrandIndigoDark = Color(0xFF1D2854)
-val WarmWhite = Color(0xFFF7F6F2)
-val MistBlue = Color(0xFFE5E8F2)
-val MutedGreen = Color(0xFF2F8F68)
-val SoftAmber = Color(0xFFE8A34A)
+// SplitStay's approved five-colour accent palette.
+val ArcticBlue = Color(0xFFDCEEFF)
+val SkyBlue = Color(0xFF87CEFA)
+val Lavender = Color(0xFFE6DEFF)
+val Periwinkle = Color(0xFFAEBBFA)
+val CoolMint = Color(0xFFCDEFE8)
 
-// Legacy aliases retained so existing screens keep compiling while they are migrated.
-val IceBlue = MistBlue
-val SkyBlue = Color(0xFFDCE1EF)
-val SoftBlue = Color(0xFFBBD7F0)
-val SoftLavender = Color(0xFFE5E8F2)
-val MintGreen = Color(0xFFDCEDE4)
-val SoftCoral = Color(0xFFFFE4E1)
+// Neutral and semantic colours are supporting colours, not additional theme options.
+val BrandIndigo = Periwinkle
+val BrandIndigoDark = Color(0xFF34405B)
+val WarmWhite = Color(0xFFF8FBFF)
+val MistBlue = ArcticBlue
+val MutedGreen = Color(0xFF28785F)
+val SoftAmber = Color(0xFF9A6A25)
 
-val SlateText = Color(0xFF30364A)
-val SecondaryText = Color(0xFF687086)
+val IceBlue = ArcticBlue
+val SoftBlue = SkyBlue
+val SoftLavender = Lavender
+val MintGreen = CoolMint
+val SoftCoral = Color(0xFFFFE8E8)
 
-val AppBackground = WarmWhite
+val SlateText = Color(0xFF28334A)
+val SecondaryText = Color(0xFF66738B)
+val AppBackground = Color(0xFFF5F9FF)
 val CardWhite = Color(0xFFFFFFFF)
 
-// Bed status colours remain semantically distinct.
-val BedAvailable = Color(0xFF2F8F68)
-val BedNotice = Color(0xFFE8A34A)
+val BedAvailable = Color(0xFF28785F)
+val BedNotice = Color(0xFF9A6A25)
 val BedLocked = Color(0xFFBD7136)
 val BedOccupied = Color(0xFF8990A2)

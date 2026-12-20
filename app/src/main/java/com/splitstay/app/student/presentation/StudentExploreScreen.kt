@@ -21,6 +21,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -28,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -37,7 +43,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.onDispose
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +77,7 @@ fun StudentExploreScreen(
     var selectedLocality by remember { mutableStateOf("Any area") }
     var maxRent by remember { mutableFloatStateOf(30000f) }
     var showMap by remember { mutableStateOf(false) }
+    var showFilters by remember { mutableStateOf(false) }
 
     val categories = listOf("All", "PG", "Hostel", "Apartment", "Flat", "Co-living")
     val ahmedabadLocalities = listOf("Any area", "Satellite", "Vastrapur", "Navrangpura", "Prahlad Nagar", "SG Highway", "Thaltej", "Bopal", "Maninagar", "Chandkheda", "Gota")
@@ -103,8 +109,13 @@ fun StudentExploreScreen(
             TopAppBar(
                 title = { Text("Explore properties") },
                 navigationIcon = {
-                    OutlinedButton(onClick = onBack) {
-                        Text("Back")
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showFilters = true }) {
+                        Icon(Icons.Default.Tune, contentDescription = "Filters")
                     }
                 }
             )
@@ -131,105 +142,22 @@ fun StudentExploreScreen(
                     shape = RoundedCornerShape(14.dp)
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "Popular Ahmedabad areas",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(6.dp))
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ahmedabadLocalities.forEach { locality ->
-                        FilterChip(
-                            selected = selectedLocality == locality,
-                            onClick = { selectedLocality = locality },
-                            label = { Text(locality) }
-                        )
+                    Text(
+                        "${filteredProperties.size} properties",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedButton(onClick = { showFilters = true }) {
+                        Icon(Icons.Default.Tune, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Filters")
                     }
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "Property type",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    categories.take(3).forEach { category ->
-                        FilterChip(
-                            selected = selectedCategory == category,
-                            onClick = { selectedCategory = category },
-                            label = { Text(category) }
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    categories.drop(3).forEach { category ->
-                        FilterChip(
-                            selected = selectedCategory == category,
-                            onClick = { selectedCategory = category },
-                            label = { Text(category) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "Preferred accommodation",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf("Any", "Boys", "Girls", "Unisex").forEach { gender ->
-                        FilterChip(
-                            selected = selectedGender == gender,
-                            onClick = { selectedGender = gender },
-                            label = { Text(gender) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "Maximum monthly rent: ₹${maxRent.toInt()}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Slider(
-                    value = maxRent,
-                    onValueChange = { maxRent = it },
-                    valueRange = 3000f..30000f
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
 
                 if (filteredProperties.isNotEmpty()) {
                     Row(
@@ -320,14 +248,6 @@ fun StudentExploreScreen(
                     }
 
                     else -> {
-                        Text(
-                            text = "${filteredProperties.size} properties found",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
                         if (showMap) {
                             val mappedProperties = filteredProperties.filter {
                                 it.latitude in -90.0..90.0 &&
@@ -343,7 +263,7 @@ fun StudentExploreScreen(
                                     ) {
                                         Text("No property pins yet", style = MaterialTheme.typography.titleMedium)
                                         Text(
-                                            "Owners need to add a map location to their property before it appears here.",
+                                            "No property locations available.",
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -390,6 +310,64 @@ fun StudentExploreScreen(
             }
         }
     }
+
+    if (showFilters) {
+        ModalBottomSheet(onDismissRequest = { showFilters = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text("Filters", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Area", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ahmedabadLocalities.forEach { locality ->
+                        FilterChip(selected = selectedLocality == locality, onClick = { selectedLocality = locality }, label = { Text(locality) })
+                    }
+                }
+                Text("Property type", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    categories.forEach { category ->
+                        FilterChip(selected = selectedCategory == category, onClick = { selectedCategory = category }, label = { Text(category) })
+                    }
+                }
+                Text("Accommodation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("Any", "Boys", "Girls", "Unisex").forEach { gender ->
+                        FilterChip(selected = selectedGender == gender, onClick = { selectedGender = gender }, label = { Text(gender) })
+                    }
+                }
+                Text("Maximum monthly rent: ₹${maxRent.toInt()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Slider(value = maxRent, onValueChange = { maxRent = it }, valueRange = 3000f..30000f)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            selectedCategory = "All"
+                            selectedGender = "Any"
+                            selectedLocality = "Any area"
+                            maxRent = 30000f
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Reset") }
+                    Button(onClick = { showFilters = false }, modifier = Modifier.weight(1f)) {
+                        Text("Apply filters")
+                    }
+                }
+            }
+        }
+    }
+
 }
 
 @Composable

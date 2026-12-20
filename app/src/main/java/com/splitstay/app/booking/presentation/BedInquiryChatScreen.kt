@@ -19,11 +19,16 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +46,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
-import java.text.SimpleDateFormat
+import com.splitstay.app.util.displayDateTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -202,18 +207,21 @@ fun BedInquiryChatScreen(
                     }
                 },
                 navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text("Back")
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                actions = {}
             )
         }
     ) { paddingValues ->
-
+        PullToRefreshBox(
+            isRefreshing = isLoading || isLoadingNames,
+            onRefresh = { retryKey++ },
+            modifier = Modifier.fillMaxSize().padding(paddingValues)
+        ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
+            modifier = Modifier.fillMaxSize()
         ) {
 
             namesError?.let {
@@ -297,11 +305,6 @@ fun BedInquiryChatScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
 
-                            Text(
-                                text = "Start the conversation about this bed inquiry.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     } else {
                         LazyColumn(
@@ -413,6 +416,7 @@ fun BedInquiryChatScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -473,10 +477,7 @@ private fun ChatMessageBubble(
 
                 if (timestamp != null) {
                     Text(
-                        text = SimpleDateFormat(
-                            "dd MMM, hh:mm a",
-                            locale,
-                        ).format(timestamp),
+                        text = displayDateTime(timestamp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier

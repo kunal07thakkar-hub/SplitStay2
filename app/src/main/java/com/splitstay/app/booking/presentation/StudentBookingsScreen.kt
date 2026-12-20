@@ -14,6 +14,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -52,8 +56,9 @@ import com.splitstay.app.booking.data.OwnerUpiProfile
 import com.splitstay.app.booking.data.PaymentAttempt
 import java.time.Instant
 import java.time.LocalDate
+import com.splitstay.app.util.displayDate
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
+import com.splitstay.app.util.displayDateTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -199,7 +204,7 @@ fun StudentBookingsScreen(
                 )
                 DatePicker(state = moveOutPickerState)
                 Text(
-                    text = "Earliest allowed move-out date: $earliestDate",
+                    text = "Earliest allowed move-out date: ${displayDate(earliestDate.toString())}",
                     modifier = Modifier.padding(
                         start = 24.dp,
                         end = 24.dp,
@@ -225,7 +230,7 @@ fun StudentBookingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         "Your currently approved move-out date is " +
-                                booking.approvedMoveOutDate + "."
+                                displayDate(booking.approvedMoveOutDate) + "."
                     )
                     OutlinedTextField(
                         value = extensionDaysText,
@@ -251,7 +256,7 @@ fun StudentBookingsScreen(
 
                         proposedDate?.let {
                             Text(
-                                "Proposed new move-out date: $it",
+                                "Proposed new move-out date: ${displayDate(it.toString())}",
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -297,13 +302,11 @@ fun StudentBookingsScreen(
             TopAppBar(
                 title = { Text("My Bookings") },
                 navigationIcon = {
-                    OutlinedButton(
-                        onClick = onBack,
-                        modifier = Modifier.padding(start = 8.dp)
-                    ) {
-                        Text("Back")
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                actions = {}
             )
         }
     ) { paddingValues ->
@@ -530,7 +533,7 @@ private fun StudentBookingCard(
             Text("Room: ${booking.roomNumber}")
             Text("Bed: ${booking.bedNumber}")
             Text("Monthly rent: ₹${booking.monthlyRent.toInt()}")
-            Text("Move-in date: ${booking.moveInDate.ifBlank { "Not recorded" }}")
+            Text("Move-in date: ${booking.moveInDate.takeIf { it.isNotBlank() }?.let(::displayDate) ?: "Not recorded"}")
 
             Text(
                 text = when {
@@ -566,13 +569,7 @@ private fun StudentBookingCard(
                 booking.tokenPaymentDeadline?.let { deadline ->
                     Text(
                         "Payment deadline: ${
-                            runCatching {
-                                DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a")
-                                    .format(
-                                        deadline.toDate().toInstant()
-                                            .atZone(java.time.ZoneId.systemDefault())
-                                    )
-                            }.getOrDefault("See booking details")
+                            displayDateTime(deadline.toDate())
                         }",
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -669,26 +666,26 @@ private fun StudentBookingCard(
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
-                            "Requested move-out date: ${booking.requestedMoveOutDate}",
+                            "Requested move-out date: ${displayDate(booking.requestedMoveOutDate)}",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
 
                     MoveOutRequestStatus.APPROVED.name -> {
                         Text(
-                            "Approved move-out date: ${booking.approvedMoveOutDate}",
+                            "Approved move-out date: ${displayDate(booking.approvedMoveOutDate)}",
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
                             "The bed is expected to become available from: " +
-                                    booking.bedAvailableFrom,
+                                    displayDate(booking.bedAvailableFrom),
                             style = MaterialTheme.typography.bodySmall
                         )
 
                         if (booking.actualVacatedDate.isNotBlank()) {
                             Text(
                                 "Owner confirmed actual vacancy on: " +
-                                        booking.actualVacatedDate,
+                                        displayDate(booking.actualVacatedDate),
                                 color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -743,7 +740,7 @@ private fun StudentBookingCard(
                     if (booking.requestedExtensionMoveOutDate.isNotBlank()) {
                         Text(
                             "Proposed extended move-out date: " +
-                                    booking.requestedExtensionMoveOutDate,
+                                    displayDate(booking.requestedExtensionMoveOutDate),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -768,7 +765,7 @@ private fun StudentBookingCard(
                         ExtensionRequestStatus.APPROVED.name -> {
                             Text(
                                 "Your extension was approved. New move-out date: " +
-                                        booking.approvedMoveOutDate,
+                                        displayDate(booking.approvedMoveOutDate),
                                 color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -941,13 +938,7 @@ private fun PaymentAttemptItem(
             attempt.submittedAt?.let {
                 Text(
                     "Submitted: ${
-                        runCatching {
-                            DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a")
-                                .format(
-                                    it.toDate().toInstant()
-                                        .atZone(java.time.ZoneId.systemDefault())
-                                )
-                        }.getOrDefault("Date unavailable")
+                        displayDateTime(it.toDate())
                     }",
                     style = MaterialTheme.typography.bodySmall
                 )

@@ -23,7 +23,7 @@ fun OwnerApprovalScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF7F6F2))
+            .background(MaterialTheme.colorScheme.background)
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -31,7 +31,7 @@ fun OwnerApprovalScreen(
         Icon(
             imageVector = Icons.Default.HourglassTop,
             contentDescription = "Approval pending",
-            tint = Color(0xFFD97706),
+            tint = MaterialTheme.colorScheme.tertiary,
             modifier = Modifier.size(88.dp)
         )
 
@@ -41,7 +41,7 @@ fun OwnerApprovalScreen(
             text = "Application Under Review",
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF30364A),
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
         )
 
@@ -49,7 +49,7 @@ fun OwnerApprovalScreen(
 
         Text(
             text = "Thank you for registering with SplitStay! Your details have been submitted successfully.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             lineHeight = 23.sp
         )
@@ -72,7 +72,7 @@ fun OwnerApprovalScreen(
                 .height(52.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF273469)
+                containerColor = MaterialTheme.colorScheme.primary
             )
         ) {
             Text("Check Approval Status")

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,26 +20,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.splitstay.app.kyc.data.KycApplication
 
-private val AdminBlue = Color(0xFF2878B8)
-private val AdminBackground = Color(0xFFF8FAFC)
-private val AdminText = Color(0xFF334155)
-private val AdminSecondary = Color(0xFF64748B)
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminReviewDashboardScreen(
     applications: List<KycApplication>,
     isLoading: Boolean,
     errorMessage: String?,
     onApprove: (String) -> Unit,
-    onReject: (String, String) -> Unit
+    onReject: (String, String) -> Unit,
+    onRefresh: () -> Unit = {}
 ) {
     var selectedOwnerId by remember { mutableStateOf<String?>(null) }
     var rejectionReason by remember { mutableStateOf("") }
 
+    PullToRefreshBox(
+        isRefreshing = isLoading,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AdminBackground)
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(20.dp)
     ) {
@@ -49,12 +52,12 @@ fun AdminReviewDashboardScreen(
             Icon(
                 Icons.Outlined.AdminPanelSettings,
                 contentDescription = null,
-                tint = AdminBlue,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(34.dp)
             )
             Column {
-                Text("Owner KYC Review", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = AdminText)
-                Text("Live applications from Firestore", fontSize = 13.sp, color = AdminSecondary)
+                Text("Owner KYC Review", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Live applications from Firestore", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -62,20 +65,20 @@ fun AdminReviewDashboardScreen(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(Modifier.padding(18.dp)) {
-                Text("Pending applications", color = AdminSecondary, fontSize = 13.sp)
-                Text(applications.size.toString(), color = AdminText, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text("Pending applications", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text(applications.size.toString(), color = MaterialTheme.colorScheme.onSurface, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             }
         }
 
         if (errorMessage != null) {
             Spacer(Modifier.height(16.dp))
-            Text(errorMessage, color = Color(0xFFB91C1C), fontSize = 13.sp)
+            Text(errorMessage, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
             Text(
                 "Admin access requires an administrator profile provisioned by the project owner.",
-                color = AdminSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
         }
@@ -87,18 +90,18 @@ fun AdminReviewDashboardScreen(
             }
         } else if (applications.isEmpty()) {
             Spacer(Modifier.height(28.dp))
-            Text("No pending applications.", color = AdminSecondary)
+            Text("No pending applications.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Spacer(Modifier.height(20.dp))
             applications.forEach { item ->
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(Modifier.padding(18.dp)) {
-                        Text(item.propertyName, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = AdminText)
-                        Text(item.ownerName, color = AdminSecondary, fontSize = 13.sp)
+                        Text(item.propertyName, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(item.ownerName, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         Spacer(Modifier.height(12.dp))
                         Detail("Email", item.email)
                         Detail("Phone", item.phoneNumber)
@@ -110,12 +113,12 @@ fun AdminReviewDashboardScreen(
                         Detail("Property photos", "${item.propertyPhotoCount} selected on owner's device")
 
                         Spacer(Modifier.height(12.dp))
-                        Surface(color = Color(0xFFFFF7ED), shape = RoundedCornerShape(10.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp)) {
                             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Outlined.Description, contentDescription = null, tint = Color(0xFFB45309))
+                                Icon(Icons.Outlined.Description, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                                 Text(
                                     "Files are not uploaded. This screen contains application metadata only; verify documents separately before approving.",
-                                    color = AdminText,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     fontSize = 12.sp,
                                     lineHeight = 17.sp
                                 )
@@ -126,7 +129,7 @@ fun AdminReviewDashboardScreen(
                         Button(
                             onClick = { onApprove(item.ownerId) },
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A))
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                         ) {
                             Text("Approve owner")
                         }
@@ -172,6 +175,7 @@ fun AdminReviewDashboardScreen(
             }
         )
     }
+    }
 }
 
 @Composable
@@ -180,7 +184,7 @@ private fun Detail(label: String, value: String) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(label, color = AdminSecondary, fontSize = 12.sp, modifier = Modifier.weight(0.9f))
-        Text(value.ifBlank { "—" }, color = AdminText, fontSize = 12.sp, modifier = Modifier.weight(1.1f))
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.weight(0.9f))
+        Text(value.ifBlank { "—" }, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, modifier = Modifier.weight(1.1f))
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -25,6 +26,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.splitstay.app.ui.theme.ArcticBlue
+import com.splitstay.app.ui.theme.BedLocked
+import com.splitstay.app.ui.theme.CoolMint
+import com.splitstay.app.ui.theme.SecondaryText
+import com.splitstay.app.ui.theme.SoftCoral
+import com.splitstay.app.ui.theme.SoftAmber
+import com.splitstay.app.ui.theme.MutedGreen
+import com.splitstay.app.ui.theme.SlateText
+import com.splitstay.app.ui.theme.BrandIndigoDark
+import com.splitstay.app.ui.theme.AppBackground
 import com.splitstay.app.property.data.PropertyListing
 import com.splitstay.app.property.data.PropertyDraft
 import kotlinx.coroutines.Dispatchers
@@ -32,11 +43,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private val OwnerBlue = Color(0xFF273469)
-private val OwnerBackground = Color(0xFFF7F6F2)
-private val OwnerText = Color(0xFF334155)
-private val OwnerGreen = Color(0xFF2F8F68)
-private val OwnerOrange = Color(0xFFE8A34A)
+private val OwnerBlue = BrandIndigoDark
+private val OwnerBackground = AppBackground
+private val OwnerText = SlateText
+private val OwnerGreen = MutedGreen
+private val OwnerOrange = SoftAmber
+
+private val PropertyAmenityOptions = listOf(
+    "Free Wi-Fi", "Late-night entry", "Car parking", "24×7 electricity",
+    "Laundry", "Cooking allowed", "Air conditioning", "24×7 water",
+    "Fridge", "Geyser", "Police verification", "CCTV",
+    "Two-wheeler parking", "Electricity included", "Temple nearby",
+    "Balcony", "Shop nearby", "RO water", "Washing machine",
+    "Study table", "Wardrobe / locker", "Housekeeping", "Common lounge",
+    "Fire safety"
+)
 
 // --------------------------------------------------
 // 1. OWNER DASHBOARD
@@ -48,6 +69,10 @@ fun OwnerDashboardScreen(
     ownerName: String = "Property Owner",
     propertyName: String = "",
     propertyCount: Int = 0,
+    occupiedBedCount: Int = 0,
+    availableBedCount: Int = 0,
+    newRequestCount: Int = 0,
+    totalEarnings: Double = 0.0,
     isLoading: Boolean = false,
     errorMessage: String? = null,
     onRetry: () -> Unit = {},
@@ -56,7 +81,7 @@ fun OwnerDashboardScreen(
     onBedsClick: () -> Unit = {},
     onEarningsClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
-    onNotificationsClick: () -> Unit = {}
+    onBackClick: () -> Unit = {}
 ) {
     PullToRefreshBox(
         isRefreshing = isLoading,
@@ -86,7 +111,7 @@ fun OwnerDashboardScreen(
                     item {
                         Card(
                             colors = CardDefaults.cardColors(
-                                containerColor = Color(0xFFFFE4E1)
+                                containerColor = SoftCoral
                             ),
                             shape = RoundedCornerShape(14.dp)
                         ) {
@@ -99,7 +124,7 @@ fun OwnerDashboardScreen(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     errorMessage,
-                                    color = Color(0xFF64748B),
+                                    color = SecondaryText,
                                     fontSize = 13.sp
                                 )
                                 TextButton(onClick = onRetry) {
@@ -116,159 +141,85 @@ fun OwnerDashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Hello, $ownerName 👋",
+                                "Hello, $ownerName",
                                 fontSize = 23.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = OwnerText
                             )
-                            Text(
-                                "Here's your property overview.",
-                                color = Color(0xFF64748B),
-                                fontSize = 13.sp
-                            )
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            IconButton(onClick = onNotificationsClick) {
-                                Icon(
-                                    Icons.Default.Notifications,
-                                    contentDescription = "Notifications",
-                                    tint = OwnerBlue,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
+                        Surface(shape = CircleShape, color = ArcticBlue, modifier = Modifier.size(44.dp)) {
                             IconButton(onClick = onProfileClick) {
                                 Icon(
                                     Icons.Default.AccountCircle,
                                     contentDescription = "Profile",
                                     tint = OwnerBlue,
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(28.dp)
                                 )
                             }
                         }
                     }
                 }
 
-                item {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFFE5E8F2)
-                        ),
-                        shape = RoundedCornerShape(18.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
+                if (propertyName.isNotBlank()) {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = ArcticBlue),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
                             Text(
-                                "Your Property Business",
-                                color = OwnerText,
-                                fontWeight = FontWeight.SemiBold
-                            )
-
-                            if (propertyName.isNotBlank()) {
-                                Text(
-                                    propertyName,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = OwnerBlue,
-                                    modifier = Modifier.padding(top = 8.dp)
-                                )
-                            }
-
-                            Text(
-                                "Manage your PGs, hostels and bookings from one place.",
-                                color = Color(0xFF64748B),
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(top = 6.dp)
+                                propertyName,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = OwnerBlue,
+                                modifier = Modifier.fillMaxWidth().padding(18.dp)
                             )
                         }
                     }
-                }
-
-                item {
-                    Text(
-                        "Overview",
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = OwnerText
-                    )
                 }
 
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OwnerStatCard(
-                                "Properties",
-                                propertyCount.toString(),
-                                Icons.Default.Apartment,
-                                Modifier.weight(1f),
-                                onPropertiesClick
-                            )
-                            OwnerStatCard(
-                                "Room & beds",
-                                "Manage",
-                                Icons.Default.Bed,
-                                Modifier.weight(1f),
-                                onBedsClick
-                            )
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OwnerStatCard(
-                                "Booking requests",
-                                "Review",
-                                Icons.Default.Bookmark,
-                                Modifier.weight(1f),
-                                onBookingsClick
-                            )
-                            OwnerStatCard(
-                                "Rent & earnings",
-                                "View",
-                                Icons.Default.AccountBalanceWallet,
-                                Modifier.weight(1f),
-                                onEarningsClick
-                            )
+                        Text("Overview", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OwnerText)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val compact = maxWidth < 340.dp
+                            if (compact) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    OwnerStatCard("Total occupied beds", occupiedBedCount.toString(), Icons.Default.Bed, Modifier.fillMaxWidth(), onBedsClick)
+                                    OwnerStatCard("Available beds", availableBedCount.toString(), Icons.Default.BedroomParent, Modifier.fillMaxWidth(), onBedsClick)
+                                    OwnerStatCard("Total properties", propertyCount.toString(), Icons.Default.Apartment, Modifier.fillMaxWidth(), onPropertiesClick)
+                                    OwnerStatCard("Total new requests", newRequestCount.toString(), Icons.Default.Bookmark, Modifier.fillMaxWidth(), onBookingsClick)
+                                    OwnerStatCard("Total earnings", "₹" + String.format(Locale("en", "IN"), "%,.0f", totalEarnings), Icons.Default.AccountBalanceWallet, Modifier.fillMaxWidth(), onEarningsClick)
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        OwnerStatCard("Total occupied beds", occupiedBedCount.toString(), Icons.Default.Bed, Modifier.weight(1f), onBedsClick)
+                                        OwnerStatCard("Available beds", availableBedCount.toString(), Icons.Default.BedroomParent, Modifier.weight(1f), onBedsClick)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        OwnerStatCard("Total properties", propertyCount.toString(), Icons.Default.Apartment, Modifier.weight(1f), onPropertiesClick)
+                                        OwnerStatCard("Total new requests", newRequestCount.toString(), Icons.Default.Bookmark, Modifier.weight(1f), onBookingsClick)
+                                    }
+                                    OwnerStatCard("Total earnings", "₹" + String.format(Locale("en", "IN"), "%,.0f", totalEarnings), Icons.Default.AccountBalanceWallet, Modifier.fillMaxWidth(), onEarningsClick)
+                                }
+                            }
                         }
                     }
-                }
-
-                item {
-                    Text(
-                        "Quick Management",
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = OwnerText
-                    )
                 }
 
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OwnerActionItem(
-                            Icons.Default.Apartment,
-                            "My Properties",
-                            "Manage your listed properties",
-                            onPropertiesClick
-                        )
-                        OwnerActionItem(
-                            Icons.Default.Bookmark,
-                            "Booking Requests",
-                            "Review student booking requests",
-                            onBookingsClick
-                        )
-                        OwnerActionItem(
-                            Icons.Default.Bed,
-                            "Room & Bed Management",
-                            "Manage rooms and availability",
-                            onBedsClick
-                        )
-                        OwnerActionItem(
-                            Icons.Default.AccountBalanceWallet,
-                            "Earnings",
-                            "View collections and payments",
-                            onEarningsClick
-                        )
+                        Text("Quick Management", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OwnerText)
+                        OwnerActionItem(Icons.Default.Apartment, "Properties", "View and edit your properties", onPropertiesClick)
+                        OwnerActionItem(Icons.Default.Bed, "Room & beds", "Manage rooms and bed availability", onBedsClick)
+                        OwnerActionItem(Icons.Default.Bookmark, "Booking requests", "Review student booking requests", onBookingsClick)
+                        OwnerActionItem(Icons.Default.AccountBalanceWallet, "Rent & earnings", "Review rent and payment records", onEarningsClick)
                     }
                 }
+
             }
         }
     }
@@ -286,7 +237,8 @@ fun OwnerMyPropertiesScreen(
     errorMessage: String?,
     onRetry: () -> Unit,
     onAddProperty: () -> Unit,
-    onEditProperty: (PropertyListing) -> Unit
+    onEditProperty: (PropertyListing) -> Unit,
+    onBack: () -> Unit = {}
 ) {
     PullToRefreshBox(
         isRefreshing = isLoading,
@@ -301,34 +253,33 @@ fun OwnerMyPropertiesScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
                     Text(
                         "My Properties",
-                        fontSize = 23.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         color = OwnerText
                     )
-                    Text(
-                        "Manage your PGs and hostels",
-                        fontSize = 13.sp,
-                        color = Color(0xFF64748B)
-                    )
                 }
-
-                FilledTonalButton(
-                    onClick = onAddProperty,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = Color(0xFFE5E8F2),
-                        contentColor = OwnerBlue
-                    )
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Add")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalButton(
+                        onClick = onAddProperty,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = ArcticBlue,
+                            contentColor = OwnerBlue
+                        )
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add")
+                    }
                 }
             }
 
@@ -366,7 +317,7 @@ fun OwnerMyPropertiesScreen(
                         )
                         Text(
                             errorMessage,
-                            color = Color(0xFF64748B),
+                            color = SecondaryText,
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -404,7 +355,7 @@ fun OwnerMyPropertiesScreen(
                         )
                         Text(
                             "Add your first PG, hostel or apartment to get started.",
-                            color = Color(0xFF64748B),
+                            color = SecondaryText,
                             fontSize = 14.sp
                         )
                         Spacer(modifier = Modifier.height(18.dp))
@@ -483,12 +434,12 @@ private fun PropertyListingCard(property: PropertyListing, onEdit: () -> Unit) {
                 }
 
                 Surface(
-                    color = Color(0xFFDCFCE7),
+                    color = CoolMint,
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
                         "Listed",
-                        color = Color(0xFF15803D),
+                        color = MutedGreen,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(
@@ -505,14 +456,14 @@ private fun PropertyListingCard(property: PropertyListing, onEdit: () -> Unit) {
                 Icon(
                     Icons.Default.LocationOn,
                     contentDescription = null,
-                    tint = Color(0xFF64748B),
+                    tint = SecondaryText,
                     modifier = Modifier.size(17.dp)
                 )
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     "${property.address}, ${property.city} - ${property.pincode}",
                     fontSize = 12.sp,
-                    color = Color(0xFF64748B)
+                    color = SecondaryText
                 )
             }
 
@@ -521,7 +472,7 @@ private fun PropertyListingCard(property: PropertyListing, onEdit: () -> Unit) {
                 Text(
                     property.amenities.take(5).joinToString(" • "),
                     fontSize = 12.sp,
-                    color = Color(0xFF64748B)
+                    color = SecondaryText
                 )
             }
 
@@ -547,7 +498,7 @@ private fun PropertyListingCard(property: PropertyListing, onEdit: () -> Unit) {
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 12.dp),
-                color = Color(0xFFE2E8F0)
+                color = ArcticBlue
             )
 
             Row(
@@ -557,7 +508,7 @@ private fun PropertyListingCard(property: PropertyListing, onEdit: () -> Unit) {
             ) {
                 Text(
                     "Monthly rent",
-                    color = Color(0xFF64748B),
+                    color = SecondaryText,
                     fontSize = 12.sp
                 )
                 Text(
@@ -592,7 +543,10 @@ fun OwnerAddPropertyScreen(
     var pincode by remember(initialProperty?.id) { mutableStateOf(initialProperty?.pincode.orEmpty()) }
     var description by remember(initialProperty?.id) { mutableStateOf(initialProperty?.description.orEmpty()) }
     var coverImageUrl by remember(initialProperty?.id) { mutableStateOf(initialProperty?.coverImageUrl.orEmpty()) }
-    var amenitiesText by remember(initialProperty?.id) { mutableStateOf(initialProperty?.amenities?.joinToString(", ").orEmpty()) }
+    var selectedAmenities by remember(initialProperty?.id) {
+        mutableStateOf(initialProperty?.amenities.orEmpty().toSet())
+    }
+    val amenityOptions = (PropertyAmenityOptions + initialProperty?.amenities.orEmpty()).distinct()
     var latitude by remember(initialProperty?.id) { mutableStateOf(initialProperty?.latitude ?: 0.0) }
     var longitude by remember(initialProperty?.id) { mutableStateOf(initialProperty?.longitude ?: 0.0) }
     var locationMessage by remember(initialProperty?.id) { mutableStateOf("") }
@@ -634,12 +588,12 @@ fun OwnerAddPropertyScreen(
                 Text(
                     if (initialProperty == null) "Enter your property details" else "Update your property details",
                     fontSize = 12.sp,
-                    color = Color(0xFF64748B)
+                    color = SecondaryText
                 )
             }
         }
 
-        HorizontalDivider(color = Color(0xFFE2E8F0))
+        HorizontalDivider(color = ArcticBlue)
 
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -799,7 +753,7 @@ fun OwnerAddPropertyScreen(
 
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE5E8F2)),
+                    colors = CardDefaults.cardColors(containerColor = ArcticBlue),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -895,17 +849,78 @@ fun OwnerAddPropertyScreen(
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = OwnerBlue)
                 )
-                OutlinedTextField(
-                    value = amenitiesText,
-                    onValueChange = { amenitiesText = it },
-                    label = { Text("Amenities (comma separated)") },
-                    placeholder = { Text("Wi-Fi, AC, Meals, CCTV, Power backup") },
-                    supportingText = { Text("Only list facilities actually available at this property.") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2,
-                    maxLines = 3,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = OwnerBlue)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Select available amenities", fontWeight = FontWeight.SemiBold, color = OwnerText)
+                Text(
+                    "${selectedAmenities.size} selected",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SecondaryText
+                )
+                amenityOptions.chunked(3).forEach { amenityRow ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        amenityRow.forEach { amenity ->
+                            FilterChip(
+                                selected = amenity in selectedAmenities,
+                                enabled = amenity in selectedAmenities || selectedAmenities.size < 24,
+                                onClick = {
+                                    selectedAmenities = if (amenity in selectedAmenities) {
+                                        selectedAmenities - amenity
+                                    } else if (selectedAmenities.size < 24) {
+                                        selectedAmenities + amenity
+                                    } else {
+                                        selectedAmenities
+                                    }
+                                    validationError = null
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = when (amenity) {
+                                            "Free Wi-Fi" -> Icons.Default.Wifi
+                                            "Late-night entry" -> Icons.Default.NightsStay
+                                            "Car parking" -> Icons.Default.LocalParking
+                                            "24×7 electricity" -> Icons.Default.Bolt
+                                            "Laundry" -> Icons.Default.LocalLaundryService
+                                            "Cooking allowed" -> Icons.Default.Restaurant
+                                            "Air conditioning" -> Icons.Default.AcUnit
+                                            "24×7 water" -> Icons.Default.WaterDrop
+                                            "Fridge" -> Icons.Default.Kitchen
+                                            "Geyser" -> Icons.Default.Shower
+                                            "Police verification" -> Icons.Default.VerifiedUser
+                                            "CCTV" -> Icons.Default.Videocam
+                                            "Two-wheeler parking" -> Icons.Default.TwoWheeler
+                                            "Electricity included" -> Icons.Default.Receipt
+                                            "Temple nearby" -> Icons.Default.Place
+                                            "Balcony" -> Icons.Default.Balcony
+                                            "Shop nearby" -> Icons.Default.Storefront
+                                            "RO water" -> Icons.Default.LocalDrink
+                                            "Washing machine" -> Icons.Default.LocalLaundryService
+                                            "Study table" -> Icons.Default.Desk
+                                            "Wardrobe / locker" -> Icons.Default.Lock
+                                            "Housekeeping" -> Icons.Default.CleaningServices
+                                            "Common lounge" -> Icons.Default.Weekend
+                                            "Fire safety" -> Icons.Default.FireExtinguisher
+                                            else -> Icons.Default.CheckCircle
+                                        },
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                label = { Text(amenity, maxLines = 2) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(3 - amenityRow.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+                Text(
+                    "Select only facilities available at this property.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SecondaryText
                 )
             }
 
@@ -946,6 +961,12 @@ fun OwnerAddPropertyScreen(
                             pincode.length != 6 -> {
                                 validationError = "Please enter a valid 6-digit PIN code."
                             }
+                            selectedAmenities.isEmpty() -> {
+                                validationError = "Select at least 1 available amenity."
+                            }
+                            selectedAmenities.size > 24 -> {
+                                validationError = "Select no more than 24 amenities."
+                            }
                             rentValue == null || rentValue <= 0.0 -> {
                                 validationError = "Please enter a valid monthly rent."
                             }
@@ -965,11 +986,7 @@ fun OwnerAddPropertyScreen(
                                         description = description.trim(),
                                         monthlyRent = rentValue,
                                         coverImageUrl = coverImageUrl.trim(),
-                                        amenities = amenitiesText.split(",")
-                                            .map { it.trim() }
-                                            .filter { it.isNotBlank() }
-                                            .distinct()
-                                            .take(12),
+                                        amenities = selectedAmenities.toList().sorted().take(24),
                                         latitude = latitude,
                                         longitude = longitude
                                     )
@@ -1099,7 +1116,7 @@ private fun EmptyManagementState(
         Text(
             message,
             fontSize = 13.sp,
-            color = Color(0xFF64748B)
+            color = SecondaryText
         )
     }
 }
@@ -1122,24 +1139,25 @@ private fun OwnerStatCard(
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = OwnerBlue,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                value,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = OwnerText
-            )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = OwnerBlue, modifier = Modifier.size(22.dp))
             Text(
                 title,
                 fontSize = 12.sp,
-                color = Color(0xFF64748B)
+                lineHeight = 15.sp,
+                maxLines = 2,
+                color = SecondaryText
+            )
+            Text(
+                value,
+                fontSize = 21.sp,
+                lineHeight = 25.sp,
+                maxLines = 1,
+                fontWeight = FontWeight.Bold,
+                color = OwnerText
             )
         }
     }
@@ -1170,7 +1188,7 @@ private fun OwnerActionItem(
         ) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xFFEAF4FF)
+                color = ArcticBlue
             ) {
                 Icon(
                     icon,
@@ -1191,14 +1209,14 @@ private fun OwnerActionItem(
                 )
                 Text(
                     subtitle,
-                    color = Color(0xFF64748B),
+                    color = SecondaryText,
                     fontSize = 11.sp
                 )
             }
             Icon(
                 Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = Color(0xFF94A3B8)
+                tint = SecondaryText
             )
         }
     }
@@ -1240,8 +1258,8 @@ private fun StatusChip(status: String) {
     val chipColor = when (status.uppercase()) {
         "AVAILABLE" -> OwnerGreen
         "NOTICE" -> OwnerOrange
-        "LOCKED" -> Color(0xFFF97316)
-        "OCCUPIED" -> Color(0xFF94A3B8)
+        "LOCKED" -> BedLocked
+        "OCCUPIED" -> SecondaryText
         else -> OwnerBlue
     }
 

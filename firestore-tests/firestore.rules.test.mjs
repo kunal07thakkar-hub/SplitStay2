@@ -401,6 +401,7 @@ describe("SplitStay owner property editing security", () => {
                 pincode: "380001",
                 description: "Original description",
                 monthlyRent: 7000,
+                amenities: ["Free Wi-Fi"],
                 createdAt: Timestamp.now()
             });
         });
@@ -420,11 +421,48 @@ describe("SplitStay owner property editing security", () => {
         const db = ownerContext().firestore();
         await assertSucceeds(updateDoc(doc(db, propertyDocPath), {
             coverImageUrl: "https://images.example.com/pg-front.jpg",
-            amenities: ["Wi-Fi", "AC", "Meals", "CCTV"],
+            amenities: [
+                "Free Wi-Fi", "Late-night entry", "Car parking", "24×7 electricity",
+                "Laundry", "Cooking allowed", "Air conditioning", "24×7 water",
+                "Fridge", "Geyser", "Police verification", "CCTV",
+                "Two-wheeler parking", "Electricity included", "Temple nearby",
+                "Balcony", "Shop nearby", "RO water", "Washing machine",
+                "Study table", "Wardrobe / locker", "Housekeeping", "Common lounge",
+                "Fire safety"
+            ],
             latitude: 23.0225,
             longitude: 72.5714
         }));
     });
+    it("allows an approved owner to create a property with all 24 selectable amenities", async () => {
+        await seedProperty();
+        const db = ownerContext().firestore();
+        await assertSucceeds(setDoc(doc(db, "properties/property-with-amenities"), {
+            ownerUid: OWNER_ID,
+            propertyName: "Amenity Test PG",
+            propertyType: "PG",
+            genderPreference: "Unisex",
+            address: "12 Main Road",
+            city: "Ahmedabad",
+            pincode: "380001",
+            description: "Test property",
+            monthlyRent: 7000,
+            coverImageUrl: "",
+            amenities: [
+                "Free Wi-Fi", "Late-night entry", "Car parking", "24×7 electricity",
+                "Laundry", "Cooking allowed", "Air conditioning", "24×7 water",
+                "Fridge", "Geyser", "Police verification", "CCTV",
+                "Two-wheeler parking", "Electricity included", "Temple nearby",
+                "Balcony", "Shop nearby", "RO water", "Washing machine",
+                "Study table", "Wardrobe / locker", "Housekeeping", "Common lounge",
+                "Fire safety"
+            ],
+            latitude: 23.0225,
+            longitude: 72.5714,
+            createdAt: Timestamp.now()
+        }));
+    });
+
 
     it("rejects insecure cover-photo URLs and oversized amenities lists", async () => {
         await seedProperty();
@@ -433,7 +471,10 @@ describe("SplitStay owner property editing security", () => {
             coverImageUrl: "http://images.example.com/pg-front.jpg"
         }));
         await assertFails(updateDoc(doc(db, propertyDocPath), {
-            amenities: Array.from({ length: 13 }, (_, index) => "Amenity " + index)
+            amenities: []
+        }));
+        await assertFails(updateDoc(doc(db, propertyDocPath), {
+            amenities: Array.from({ length: 25 }, (_, index) => "Amenity " + index)
         }));
         await assertFails(updateDoc(doc(db, propertyDocPath), {
             latitude: 120.0,
@@ -669,6 +710,86 @@ describe("SplitStay account registration security", () => {
             role: "STUDENT",
             accountStatus: "ACTIVE",
             propertyName: ""
+        }));
+    });
+
+    it("allows a student to update only their own display name", async () => {
+        const uid = "profile-edit-student";
+        const email = "profile-edit-student@example.com";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            const db = context.firestore();
+            await setDoc(doc(db, `users/${uid}`), {
+                uid, email, fullName: "Old Name", phoneNumber: "+919999999999",
+                role: "STUDENT", accountStatus: "ACTIVE", propertyName: ""
+            });
+            await setDoc(doc(db, `publicProfiles/${uid}`), {
+                uid, fullName: "Old Name", role: "STUDENT"
+            });
+        });
+        const db = testEnv.authenticatedContext(uid, {
+            email, email_verified: true
+        }).firestore();
+        const batch = writeBatch(db);
+        batch.update(doc(db, `users/${uid}`), {
+            fullName: "Updated Name",
+            updatedAt: serverTimestamp()
+        });
+        batch.update(doc(db, `publicProfiles/${uid}`), {
+            fullName: "Updated Name"
+        });
+        await assertSucceeds(batch.commit());
+    });
+
+    it("denies students from changing their registered mobile number", async () => {
+        const uid = "profile-mobile-locked";
+        const email = "profile-mobile-locked@example.com";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await setDoc(doc(context.firestore(), `users/${uid}`), {
+                uid, email, fullName: "Student", phoneNumber: "+919999999999",
+                role: "STUDENT", accountStatus: "ACTIVE", propertyName: ""
+            });
+        });
+        const db = testEnv.authenticatedContext(uid, {
+            email, email_verified: true
+        }).firestore();
+        await assertFails(updateDoc(doc(db, `users/${uid}`), {
+            phoneNumber: "+919876543210",
+            updatedAt: serverTimestamp()
+        }));
+    });
+
+    it("denies students from changing their registered email address", async () => {
+        const uid = "profile-email-locked";
+        const email = "profile-email-locked@example.com";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await setDoc(doc(context.firestore(), `users/${uid}`), {
+                uid, email, fullName: "Student", phoneNumber: "+919999999999",
+                role: "STUDENT", accountStatus: "ACTIVE", propertyName: ""
+            });
+        });
+        const db = testEnv.authenticatedContext(uid, {
+            email, email_verified: true
+        }).firestore();
+        await assertFails(updateDoc(doc(db, `users/${uid}`), {
+            email: "changed@example.com",
+            updatedAt: serverTimestamp()
+        }));
+    });
+    it("denies profile edits that attempt to change account role or approval status", async () => {
+        const uid = "profile-edit-protected";
+        const email = "profile-edit-protected@example.com";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await setDoc(doc(context.firestore(), `users/${uid}`), {
+                uid, email, fullName: "Student", phoneNumber: "+919999999999",
+                role: "STUDENT", accountStatus: "ACTIVE", propertyName: ""
+            });
+        });
+        const db = testEnv.authenticatedContext(uid, {
+            email, email_verified: true
+        }).firestore();
+        await assertFails(updateDoc(doc(db, `users/${uid}`), {
+            role: "OWNER",
+            accountStatus: "APPROVED"
         }));
     });
 

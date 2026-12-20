@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,11 +16,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.splitstay.app.kyc.data.KycApplication
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OwnerApplicationStatusScreen(
     application: KycApplication,
     isLoading: Boolean,
-    errorMessage: String?
+    errorMessage: String?,
+    onRefresh: () -> Unit = {}
 ) {
     val status = application.status
     val approved = status == "APPROVED"
@@ -27,7 +30,7 @@ fun OwnerApplicationStatusScreen(
     val color = when (status) {
         "APPROVED" -> Color(0xFF16A34A)
         "REJECTED" -> Color(0xFFDC2626)
-        else -> Color(0xFFD97706)
+        else -> MaterialTheme.colorScheme.tertiary
     }
     val title = when (status) {
         "APPROVED" -> "Application approved"
@@ -42,17 +45,22 @@ fun OwnerApplicationStatusScreen(
         else -> "Your application has not been submitted yet."
     }
 
+    PullToRefreshBox(
+        isRefreshing = isLoading,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Text("Owner application", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+        Text("Owner application", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(
@@ -73,7 +81,7 @@ fun OwnerApplicationStatusScreen(
                 Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
                 Text(status.replace("_", " "), color = color, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
-                Text(message, color = Color(0xFF64748B), fontSize = 14.sp, lineHeight = 21.sp)
+                Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 21.sp)
                 if (isLoading) {
                     Spacer(Modifier.height(14.dp))
                     CircularProgressIndicator()
@@ -82,9 +90,9 @@ fun OwnerApplicationStatusScreen(
         }
 
         if (rejected && application.rejectionReason.isNotBlank()) {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE4E1))) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Reason for rejection", color = Color(0xFFB91C1C), fontWeight = FontWeight.Bold)
+                    Text("Reason for rejection", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     Text(application.rejectionReason, color = Color(0xFF334155))
                 }
@@ -95,12 +103,6 @@ fun OwnerApplicationStatusScreen(
             Text(errorMessage, color = Color(0xFFB91C1C), fontSize = 13.sp)
         }
 
-        Spacer(Modifier.weight(1f))
-        Text(
-            "Application status is synchronized with your Firebase account. Uploaded identity documents are not part of this workflow.",
-            color = Color(0xFF64748B),
-            fontSize = 12.sp,
-            lineHeight = 18.sp
-        )
+    }
     }
 }

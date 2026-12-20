@@ -18,12 +18,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val ManagementBlue = Color(0xFF273469)
-private val ManagementBackground = Color(0xFFF7F6F2)
-private val ManagementText = Color(0xFF30364A)
-private val ManagementGreen = Color(0xFF2F8F68)
-private val ManagementOrange = Color(0xFFE8A34A)
-
 // --------------------------------------------------
 // 1. BOOKING MANAGEMENT
 // --------------------------------------------------
@@ -38,26 +32,26 @@ fun OwnerBookingManagementScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ManagementBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Text(
             "Booking Management",
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold,
-            color = ManagementText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Text(
             "Manage student booking requests and stays.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
         )
 
         ScrollableTabRow(
             selectedTabIndex = tabs.indexOf(selectedTab),
-            containerColor = ManagementBackground,
+            containerColor = MaterialTheme.colorScheme.background,
             edgePadding = 0.dp
         ) {
             tabs.forEach { tab ->
@@ -79,18 +73,18 @@ fun OwnerBookingManagementScreen(
                 Icon(
                     Icons.Default.Bookmarks,
                     null,
-                    tint = ManagementBlue,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(58.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     "No $selectedTab bookings",
                     fontWeight = FontWeight.SemiBold,
-                    color = ManagementText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     "Student booking requests will appear here.",
-                    color = Color(0xFF64748B),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 6.dp)
                 )
@@ -112,19 +106,19 @@ fun OwnerTenantManagementScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ManagementBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Text(
             "Tenant Management",
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold,
-            color = ManagementText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Text(
             "Manage your residents and their stay details.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
         )
@@ -160,7 +154,7 @@ fun OwnerTenantManagementScreen(
             "Residents",
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
-            color = ManagementText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -172,7 +166,7 @@ fun OwnerTenantManagementScreen(
         ) {
             Text(
                 "Tenant records will appear here after confirmed bookings.",
-                color = Color(0xFF64748B),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp
             )
         }
@@ -190,26 +184,26 @@ fun OwnerEarningsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ManagementBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Text(
             "Earnings",
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
-            color = ManagementText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Text(
             "Track your property income and collections.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp, bottom = 20.dp)
         )
 
         Card(
             colors = CardDefaults.cardColors(
-                containerColor = Color(0xFFE5E8F2)
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
             ),
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth()
@@ -217,18 +211,18 @@ fun OwnerEarningsScreen(
             Column(modifier = Modifier.padding(22.dp)) {
                 Text(
                     "Total Earnings",
-                    color = Color(0xFF64748B)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     "₹0",
                     fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
-                    color = ManagementBlue,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 8.dp)
                 )
                 Text(
                     "No payment records available yet",
-                    color = Color(0xFF64748B),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )
             }
@@ -273,7 +267,7 @@ fun OwnerEarningsScreen(
                 .height(52.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = ManagementBlue
+                containerColor = MaterialTheme.colorScheme.primary
             )
         ) {
             Icon(Icons.Default.ReceiptLong, null)
@@ -296,19 +290,19 @@ fun OwnerTransactionHistoryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ManagementBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Text(
             "Transactions",
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold,
-            color = ManagementText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Text(
             "View your payment and refund records.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
         )
@@ -333,18 +327,18 @@ fun OwnerTransactionHistoryScreen(
                 Icon(
                     Icons.Default.ReceiptLong,
                     null,
-                    tint = ManagementBlue,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(58.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     "No transactions yet",
                     fontWeight = FontWeight.SemiBold,
-                    color = ManagementText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     "Payment records will appear here.",
-                    color = Color(0xFF64748B),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 6.dp)
                 )
@@ -369,14 +363,14 @@ fun OwnerProfileScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ManagementBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Text(
             "Owner Profile",
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
-            color = ManagementText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(modifier = Modifier.height(22.dp))
@@ -385,13 +379,13 @@ fun OwnerProfileScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFFE5E8F2),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.size(65.dp)
                 ) {
                     Icon(
                         Icons.Default.Person,
                         null,
-                        tint = ManagementBlue,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(15.dp)
                     )
                 }
@@ -401,11 +395,11 @@ fun OwnerProfileScreen(
                         ownerName,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = ManagementText
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         "Property Owner",
-                        color = Color(0xFF64748B),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp
                     )
                 }
@@ -454,19 +448,19 @@ fun OwnerNotificationsScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ManagementBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Text(
             "Notifications",
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
-            color = ManagementText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Text(
             "Stay updated about your properties and bookings.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 6.dp, bottom = 22.dp)
         )
@@ -479,18 +473,18 @@ fun OwnerNotificationsScreen() {
                 Icon(
                     Icons.Default.NotificationsNone,
                     null,
-                    tint = ManagementBlue,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(60.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     "You're all caught up!",
                     fontWeight = FontWeight.SemiBold,
-                    color = ManagementText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     "New booking and account updates will appear here.",
-                    color = Color(0xFF64748B),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 6.dp)
                 )
@@ -513,19 +507,19 @@ fun OwnerSupportSettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ManagementBackground)
+            .background(MaterialTheme.colorScheme.background)
             .padding(20.dp)
     ) {
         Text(
             "Support & Settings",
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold,
-            color = ManagementText
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Text(
             "Manage your account and get assistance.",
-            color = Color(0xFF64748B),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp, bottom = 24.dp)
         )
 
@@ -566,7 +560,7 @@ fun OwnerSupportSettingsScreen(
 
         Text(
             "SplitStay • A Place to Stay, A Place to Belong.",
-            color = Color(0xFF94A3B8),
+            color = MaterialTheme.colorScheme.outline,
             fontSize = 12.sp
         )
     }
@@ -594,11 +588,11 @@ private fun ManagementStat(
                 value,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = ManagementBlue
+                color = MaterialTheme.colorScheme.primary
             )
             Text(
                 title,
-                color = Color(0xFF64748B),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
         }
@@ -633,10 +627,10 @@ private fun ManagementInfo(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, color = Color(0xFF64748B))
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             value,
-            color = ManagementText,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Medium
         )
     }
@@ -662,13 +656,13 @@ private fun ManagementMenu(
             modifier = Modifier.padding(17.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, null, tint = ManagementBlue)
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
             Text(
                 title,
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 14.dp),
-                color = ManagementText,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Medium
             )
             Icon(

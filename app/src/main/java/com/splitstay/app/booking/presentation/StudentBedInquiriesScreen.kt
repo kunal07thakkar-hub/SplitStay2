@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -28,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.splitstay.app.util.displayDate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,12 +38,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.splitstay.app.ui.theme.BrandIndigoDark
+import com.splitstay.app.ui.theme.AppBackground
+import com.splitstay.app.ui.theme.SlateText
+import com.splitstay.app.ui.theme.SecondaryText
 import com.splitstay.app.booking.data.BedInquiry
 
-private val InquiryBlue = Color(0xFF2878B8)
-private val InquiryBackground = Color(0xFFF8FAFC)
-private val InquiryText = Color(0xFF334155)
-private val InquirySecondary = Color(0xFF64748B)
+private val InquiryBlue = BrandIndigoDark
+private val InquiryBackground = AppBackground
+private val InquiryText = SlateText
+private val InquirySecondary = SecondaryText
 
 @Composable
 fun StudentBedInquiriesScreen(
@@ -82,15 +86,7 @@ fun StudentBedInquiriesScreen(
                 modifier = Modifier.weight(1f)
             )
 
-            IconButton(
-                onClick = { viewModel.refreshStudentBedInquiries() }
-            ) {
-                Icon(
-                    Icons.Default.Refresh,
-                    contentDescription = "Refresh inquiries",
-                    tint = InquiryBlue
-                )
-            }
+
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -246,14 +242,12 @@ private fun StudentInquiryCard(
 
             InquiryDetail(
                 label = "Requested move-in",
-                value = inquiry.requestedMoveInDate
+                value = displayDate(inquiry.requestedMoveInDate)
             )
 
             InquiryDetail(
                 label = "Expected availability",
-                value = inquiry.expectedAvailableDate.ifBlank {
-                    "Not confirmed"
-                }
+                value = inquiry.expectedAvailableDate.takeIf { it.isNotBlank() }?.let(::displayDate) ?: "Not confirmed"
             )
 
             if (inquiry.message.isNotBlank()) {

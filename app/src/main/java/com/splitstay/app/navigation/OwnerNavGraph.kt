@@ -3,6 +3,9 @@ package com.splitstay.app.navigation
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.navigation.navigation
 import com.splitstay.app.auth.presentation.AuthViewModel
 import com.splitstay.app.profile.presentation.AccountProfileScreen
+import com.splitstay.app.profile.presentation.DashboardExitHandler
 import com.splitstay.app.booking.presentation.BookingViewModel
 import com.splitstay.app.booking.presentation.OwnerBookingRequestsScreen
 import com.splitstay.app.owner.presentation.OwnerAddPropertyScreen
@@ -31,43 +35,104 @@ fun NavGraphBuilder.ownerNavGraph(
     propertyViewModel: PropertyViewModel,
     roomBedViewModel: RoomBedViewModel,
     bookingViewModel: BookingViewModel,
-    rentViewModel: RentViewModel
+    rentViewModel: RentViewModel,
+    onLogout: () -> Unit,
+    onContactAdmin: () -> Unit
 ) {
     navigation<OwnerGraph>(startDestination = OwnerHome) {
         composable<OwnerProfile> {
             val profile by authViewModel.ownerProfile.collectAsState()
+            val isProfileLoading by authViewModel.isOwnerProfileLoading.collectAsState()
+            val bookingState by bookingViewModel.uiState.collectAsState()
+            LaunchedEffect(Unit) { bookingViewModel.observeOwnerUpiProfile() }
+            val isSaving by authViewModel.isProfileUpdating.collectAsState()
+            val updateMessage by authViewModel.profileUpdateMessage.collectAsState()
+            val updateError by authViewModel.profileUpdateError.collectAsState()
             AccountProfileScreen(
                 roleLabel = "Property Owner",
                 fullName = profile?.fullName.orEmpty(),
                 email = authViewModel.currentUserEmail.orEmpty(),
+                phoneNumber = profile?.phoneNumber.orEmpty(),
+                accountStatus = profile?.accountStatus.orEmpty(),
                 propertyName = profile?.propertyName.orEmpty(),
-                onBack = { navController.popBackStack() }
+                ownerUpiId = bookingState.ownerUpiProfile?.upiId.orEmpty(),
+                ownerPayeeName = bookingState.ownerUpiProfile?.payeeName.orEmpty(),
+                ownerQrImageUrl = bookingState.ownerUpiProfile?.qrImageUrl.orEmpty(),
+                isLoadingOwnerUpi = bookingState.isLoadingOwnerUpiProfile,
+                isRefreshing = isProfileLoading,
+                isSavingOwnerUpi = bookingState.isSubmitting,
+                ownerUpiError = bookingState.ownerUpiProfileError,
+                onSaveOwnerUpi = { upiId, payeeName, qrUrl ->
+                    bookingViewModel.saveOwnerUpiProfile(upiId, payeeName, qrUrl.ifBlank { null })
+                },
+                isSaving = isSaving,
+                message = updateMessage,
+                errorMessage = updateError,
+                onSaveProfile = authViewModel::updatePersonalDetails,
+                onResetPassword = authViewModel::sendPasswordResetEmail,
+                onContactAdmin = onContactAdmin,
+                onAboutUs = {},
+                onPrivacyPolicy = {},
+                onTerms = {},
+                onLogout = onLogout,
+                onBack = { navController.popBackStack() },
+                onRefresh = { authViewModel.loadOwnerProfile(); bookingViewModel.observeOwnerUpiProfile() }
             )
         }
         composable<OwnerHome> {
+            var requestDashboardExit by remember { mutableStateOf<(() -> Unit)?>(null) }
+            DashboardExitHandler(
+                onExitRequestAvailable = { request -> requestDashboardExit = request }
+            )
             val profile by authViewModel.ownerProfile.collectAsState()
             val isProfileLoading by authViewModel.isOwnerProfileLoading.collectAsState()
             val profileError by authViewModel.ownerProfileError.collectAsState()
             val properties by propertyViewModel.properties.collectAsState()
+            val bookingState by bookingViewModel.uiState.collectAsState()
+            val rentState by rentViewModel.uiState.collectAsState()
+            val bedCounts by roomBedViewModel.ownerDashboardBedCounts.collectAsState()
 
             LaunchedEffect(Unit) {
                 authViewModel.loadOwnerProfile()
                 propertyViewModel.observeProperties()
+                bookingViewModel.observeOwnerBookings()
+                rentViewModel.observeOwnerCycles()
+            }
+            LaunchedEffect(properties.map { it.id }) {
+                roomBedViewModel.loadOwnerDashboardBedCounts(properties.map { it.id })
             }
 
             OwnerDashboardScreen(
                 ownerName = profile?.fullName ?: "Property Owner",
                 propertyName = profile?.propertyName.orEmpty(),
                 propertyCount = properties.size,
-                isLoading = isProfileLoading,
-                errorMessage = profileError,
-                onRetry = { authViewModel.loadOwnerProfile() },
+                occupiedBedCount = bedCounts.occupied,
+                availableBedCount = bedCounts.available,
+                newRequestCount = bookingState.bookings.count {
+                    it.status == "PENDING" && it.ownerDecisionStatus == "PENDING"
+                },
+                totalEarnings = rentState.cycles.sumOf {
+                    it.amountPaid + it.tokenCreditApplied
+                },
+                isLoading = isProfileLoading || bedCounts.isLoading,
+                errorMessage = profileError ?: bedCounts.error,
+                onRetry = {
+                    authViewModel.loadOwnerProfile()
+                    propertyViewModel.retryLoading()
+                    bookingViewModel.observeOwnerBookings()
+                    rentViewModel.observeOwnerCycles()
+                    roomBedViewModel.loadOwnerDashboardBedCounts(properties.map { it.id })
+                },
                 onPropertiesClick = { navController.navigate(OwnerProperties) },
                 onBookingsClick = { navController.navigate(OwnerBookingRequests) },
                 onBedsClick = { navController.navigate(OwnerRoomBedManagement) },
                 onEarningsClick = { navController.navigate(OwnerRentManagement) },
+                onStudentsClick = {
+                    navController.currentBackStackEntry?.savedStateHandle?.set("ownerRentInitialView", "Residents")
+                    navController.navigate(OwnerRentManagement)
+                },
                 onProfileClick = { navController.navigate(OwnerProfile) },
-                onNotificationsClick = { navController.navigate(NotificationCenter) }
+                onBackClick = { requestDashboardExit?.invoke() },
             )
         }
 
@@ -85,7 +150,8 @@ fun NavGraphBuilder.ownerNavGraph(
                 onAddProperty = { navController.navigate(OwnerAddProperty) },
                 onEditProperty = { property ->
                     navController.navigate(OwnerEditProperty(property.id))
-                }
+                },
+                onBack = { navController.popBackStack() }
             )
         }
 
@@ -160,6 +226,7 @@ fun NavGraphBuilder.ownerNavGraph(
                 roomBedViewModel = roomBedViewModel,
                 bookingViewModel = bookingViewModel,
                 onBack = { navController.popBackStack() },
+                onOpenBookingRequests = { navController.navigate(OwnerBookingRequests) },
                 onOpenChat = { inquiryId -> navController.navigate(BedInquiryChat(inquiryId)) }
             )
         }
@@ -174,11 +241,21 @@ fun NavGraphBuilder.ownerNavGraph(
 
         composable<OwnerRentManagement> {
             val bookingState by bookingViewModel.uiState.collectAsState()
-            LaunchedEffect(Unit) { bookingViewModel.observeOwnerBookings() }
+            val initialView = remember {
+                val handle = navController.previousBackStackEntry?.savedStateHandle
+                val requestedView = handle?.get<String>("ownerRentInitialView") ?: "Payments"
+                handle?.remove<String>("ownerRentInitialView")
+                requestedView
+            }
+            LaunchedEffect(Unit) {
+                bookingViewModel.observeOwnerBookings()
+            }
             OwnerRentManagementScreen(
                 viewModel = rentViewModel,
                 bookings = bookingState.bookings,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                initialView = initialView,
+                onManageStudents = { navController.navigate(OwnerRoomBedManagement) }
             )
         }
     }

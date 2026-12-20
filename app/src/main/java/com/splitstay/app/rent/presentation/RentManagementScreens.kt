@@ -9,12 +9,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -28,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -41,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.splitstay.app.booking.data.Booking
+import com.splitstay.app.util.displayDate
 import com.splitstay.app.rent.data.RentCycle
 import com.splitstay.app.rent.data.RentPaymentAttempt
 import com.splitstay.app.rent.data.RentPaymentStatus
@@ -75,15 +83,22 @@ fun StudentRentManagementScreen(
             TopAppBar(
                 title = { Text("My Rent") },
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back") }
-                }
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {}
             )
         }
     ) { padding ->
+        PullToRefreshBox(
+            isRefreshing = state.isLoading,
+            onRefresh = { viewModel.observeStudentCycles() },
+            modifier = Modifier.fillMaxSize().padding(padding)
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
             state.error?.let {
@@ -106,7 +121,7 @@ fun StudentRentManagementScreen(
                             "Room ${booking.roomNumber.ifBlank { "—" }} • Bed ${booking.bedNumber.ifBlank { "—" }}",
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
-                        Text("Move-in: ${booking.moveInDate.ifBlank { "Date not available" }}", style = MaterialTheme.typography.bodySmall)
+                        Text("Move-in: ${booking.moveInDate.takeIf { it.isNotBlank() }?.let(::displayDate) ?: "Date not available"}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -169,6 +184,7 @@ fun StudentRentManagementScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -228,7 +244,7 @@ private fun StudentRentCycleCard(
 
             if (expanded) {
                 Text("Rent due: ${rupees(cycle.amountDue)}")
-                Text("Occupied period: ${cycle.periodStart} to ${cycle.periodEnd}")
+                Text("Occupied period: ${displayDate(cycle.periodStart)} to ${displayDate(cycle.periodEnd)}")
                 Text("Verified rent payments: ${rupees(cycle.amountPaid)}")
                 if (cycle.tokenCreditApplied > 0.009) {
                     Text("Booking token adjusted: ${rupees(cycle.tokenCreditApplied)}", color = MaterialTheme.colorScheme.primary)
@@ -236,7 +252,7 @@ private fun StudentRentCycleCard(
                 if (cycle.creditAmount > 0.009) {
                     Text("Credit / overpayment: ${rupees(cycle.creditAmount)}", color = MaterialTheme.colorScheme.primary)
                 }
-                Text("Due date: ${cycle.dueDate} • Grace through ${cycle.graceEndDate}")
+                Text("Due date: ${displayDate(cycle.dueDate)} • Grace through ${displayDate(cycle.graceEndDate)}")
                 when (cycle.displayStatus()) {
                     "VOIDED" -> Text("This rent cycle was voided after the approved move-out date changed.")
                     "CREDIT" -> Text("This cycle has an overpayment credit to settle: ${rupees(cycle.creditAmount)}", color = MaterialTheme.colorScheme.primary)
@@ -304,11 +320,13 @@ private fun StudentRentCycleCard(
 fun OwnerRentManagementScreen(
     viewModel: RentViewModel,
     bookings: List<Booking> = emptyList(),
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    initialView: String = "Payments",
+    onManageStudents: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     var expandedKey by remember { mutableStateOf("") }
-    var selectedView by remember { mutableStateOf("Payments") }
+    var selectedView by remember(initialView) { mutableStateOf(initialView) }
     val currentResidents = bookings.filter { booking ->
         booking.status == "APPROVED" &&
                 booking.actualVacatedDate.isBlank() &&
@@ -334,29 +352,63 @@ fun OwnerRentManagementScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Rent Management") },
+                title = { Text("Earnings & Rent") },
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back") }
-                }
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {}
             )
         }
     ) { padding ->
+        PullToRefreshBox(
+            isRefreshing = state.isLoading,
+            onRefresh = {
+                viewModel.observeOwnerCycles()
+                viewModel.generateMissingCycles()
+            },
+            modifier = Modifier.fillMaxSize().padding(padding)
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RentSmallStat("Collected", rupees(collected), Modifier.weight(1f))
-                RentSmallStat("Outstanding", rupees(outstanding), Modifier.weight(1f))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        "Total collected",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        rupees(collected),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        "Includes verified rent and booking-token credits",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            RentSummaryCard(
-                title = "Overdue rent",
-                primary = rupees(overdue),
-                secondary = "Grace period ends after the 5th (first partial month: 5 days after move-in)."
-            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RentSmallStat("Outstanding", rupees(outstanding), Modifier.weight(1f))
+                RentSmallStat("Overdue", rupees(overdue), Modifier.weight(1f))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = selectedView == "Payments",
@@ -370,6 +422,14 @@ fun OwnerRentManagementScreen(
                 )
             }
             if (selectedView == "Residents") {
+                OutlinedButton(
+                    onClick = onManageStudents,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Groups, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Manage rooms & beds")
+                }
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
@@ -412,7 +472,7 @@ fun OwnerRentManagementScreen(
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
             } else if (state.cycles.isEmpty()) {
                 Text(
-                    "No rent records yet. Rent records are generated for confirmed bookings when this screen is opened.",
+                    "No rent records yet.",
                     modifier = Modifier.padding(vertical = 20.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -447,6 +507,7 @@ fun OwnerRentManagementScreen(
                 }
             }
             }
+        }
         }
     }
 }
@@ -484,6 +545,18 @@ private fun OwnerResidentSummaryCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text("Monthly rent: ${rupees(booking.monthlyRent)}", fontWeight = FontWeight.Medium)
+            if (booking.moveInDate.isNotBlank()) {
+                Text("Move-in: ${displayDate(booking.moveInDate)}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (booking.approvedMoveOutDate.isNotBlank()) {
+                Text("Move-out: ${displayDate(booking.approvedMoveOutDate)}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (booking.studentPhone.isNotBlank()) {
+                Text("Phone: ${booking.studentPhone}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (booking.studentEmail.isNotBlank()) {
+                Text("Email: ${booking.studentEmail}", style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
@@ -533,7 +606,7 @@ private fun OwnerRentCycleCard(
             }
             if (expanded) {
                 Text("Booking: ${cycle.bookingId}", style = MaterialTheme.typography.bodySmall)
-                Text("Occupied: ${cycle.periodStart} to ${cycle.periodEnd}")
+                Text("Occupied: ${displayDate(cycle.periodStart)} to ${displayDate(cycle.periodEnd)}")
                 Text("Rent due: ${rupees(cycle.amountDue)}")
                 if (cycle.tokenCreditApplied > 0.009) {
                     Text("Booking token adjusted: ${rupees(cycle.tokenCreditApplied)}", color = MaterialTheme.colorScheme.primary)
@@ -542,7 +615,7 @@ private fun OwnerRentCycleCard(
                 if (cycle.creditAmount > 0.009) {
                     Text("Credit / overpayment: ${rupees(cycle.creditAmount)}", color = MaterialTheme.colorScheme.primary)
                 }
-                Text("Due ${cycle.dueDate} • Grace through ${cycle.graceEndDate}")
+                Text("Due ${displayDate(cycle.dueDate)} • Grace through ${displayDate(cycle.graceEndDate)}")
                 if (attempts.isEmpty()) {
                     Text("No rent payment submissions for this cycle.")
                 }
