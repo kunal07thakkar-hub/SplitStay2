@@ -1,0 +1,26 @@
+name: Notification Worker Check
+
+on:
+  push:
+    branches:
+      - release/**
+    paths:
+      - "backend/cloudflare-fcm-worker/**"
+      - ".github/workflows/notification-worker-check.yml"
+  pull_request:
+    branches:
+      - release/**
+    paths:
+      - "backend/cloudflare-fcm-worker/**"
+      - ".github/workflows/notification-worker-check.yml"
+
+jobs:
+  worker-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate worker JavaScript syntax
+        run: node --check backend/cloudflare-fcm-worker/src/index.js

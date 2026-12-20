@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -336,10 +335,15 @@ fun StudentBookingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     statusFilters.forEach { filter ->
+                        val count = if (filter == "All") {
+                            state.bookings.size
+                        } else {
+                            state.bookings.count { it.status.equals(filter, ignoreCase = true) }
+                        }
                         FilterChip(
                             selected = selectedStatusFilter == filter,
                             onClick = { selectedStatusFilter = filter },
-                            label = { Text(filter) }
+                            label = { Text("$filter ($count)") }
                         )
                     }
                 }

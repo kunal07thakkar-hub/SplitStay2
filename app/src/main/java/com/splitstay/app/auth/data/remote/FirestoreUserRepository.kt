@@ -159,6 +159,44 @@ class FirestoreUserRepository(
     }
 
     /**
+     * Updates only user-editable personal details. Role, account status,
+     * email, and owner/property authorization fields remain server protected.
+     */
+    suspend fun updatePersonalDetails(
+        fullName: String,
+        phoneNumber: String
+    ): UserProfile {
+        val user = firebaseAuth.currentUser
+            ?: throw IllegalStateException("Please sign in again.")
+        require(user.isEmailVerified) { "Please verify your email first." }
+
+        val cleanName = fullName.trim()
+        val cleanPhone = phoneNumber.trim()
+        require(cleanName.length in 2..100) { "Enter a valid full name." }
+        require(cleanPhone.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
+            "Enter a valid phone number with country code, such as +91XXXXXXXXXX."
+        }
+
+        val privateRef = userDocument(user.uid)
+        val publicRef = publicProfileDocument(user.uid)
+        val batch = firestore.batch()
+        batch.update(
+            privateRef,
+            mapOf(
+                "fullName" to cleanName,
+                "phoneNumber" to cleanPhone,
+                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )
+        )
+        batch.update(publicRef, "fullName", cleanName)
+        batch.commit().await()
+
+        val current = getUserProfile(user.uid)
+            ?: throw IllegalStateException("Could not reload your profile.")
+        return current
+    }
+
+    /**
      * Loads the signed-in user's private profile and ensures
      * the matching public profile exists.
      */

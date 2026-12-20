@@ -1255,9 +1255,49 @@ function validBedRelease(propertyId, roomId, bedId) {
         && request.resource.data.role == "OWNER"
         && request.resource.data.accountStatus in ["APPROVED", "REJECTED"]
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["accountStatus"])
-      );
+      ) || (
+        verifiedUser()
+        && request.auth.uid == userId
+        && resource.data.role in ["STUDENT", "OWNER"]
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.accountStatus == resource.data.accountStatus
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.propertyName == resource.data.propertyName
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 2
+        && request.resource.data.fullName.size() <= 100
+        && request.resource.data.phoneNumber is string
+        && request.resource.data.phoneNumber.matches('^\\+[1-9][0-9]{7,14}
 
       allow delete: if false;
+
+      // A user may register only their own FCM installation. Trusted
+      // senders use the Admin SDK to read these tokens and deliver pushes.
+      match /devices/{deviceId} {
+        allow read: if verifiedUser() && request.auth.uid == userId;
+        allow create, update: if verifiedUser()
+          && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly(["token", "platform", "updatedAt"])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() > 20
+          && request.resource.data.platform == "ANDROID"
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if verifiedUser() && request.auth.uid == userId;
+      }
+
+      // Notification documents are written by a trusted sender (Admin SDK).
+      // Clients may read their own inbox and change only its read marker.
+      match /notifications/{notificationId} {
+        allow read: if verifiedUser() && request.auth.uid == userId;
+        allow update: if verifiedUser()
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(["read", "readAt"])
+          && request.resource.data.read == true
+          && request.resource.data.readAt == request.time;
+        allow create, delete: if false;
+      }
     }
 
     // ---------------------------------------------------------
@@ -1304,14 +1344,20 @@ function validBedRelease(propertyId, roomId, bedId) {
         && request.resource.data.keys().hasOnly([
           "ownerUid", "propertyName", "propertyType",
           "genderPreference", "address", "city", "pincode",
-          "description", "monthlyRent", "coverImageUrl", "amenities", "createdAt"
+          "description", "monthlyRent", "coverImageUrl", "amenities", "latitude", "longitude", "createdAt"
         ])
         && (!request.resource.data.keys().hasAny(["coverImageUrl"])
           || request.resource.data.coverImageUrl == ""
           || request.resource.data.coverImageUrl.matches("^https://.*"))
         && (!request.resource.data.keys().hasAny(["amenities"])
           || (request.resource.data.amenities is list
-            && request.resource.data.amenities.size() <= 12));
+            && request.resource.data.amenities.size() <= 12))
+        && request.resource.data.latitude is number
+        && request.resource.data.latitude >= -90
+        && request.resource.data.latitude <= 90
+        && request.resource.data.longitude is number
+        && request.resource.data.longitude >= -180
+        && request.resource.data.longitude <= 180;
 
       // Only the approved owner may edit their own property. Ownership
       // and creation metadata are immutable; deletion remains disabled.
@@ -1322,7 +1368,7 @@ function validBedRelease(propertyId, roomId, bedId) {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           "propertyName", "propertyType", "genderPreference", "address",
           "city", "pincode", "description", "monthlyRent",
-          "coverImageUrl", "amenities"
+          "coverImageUrl", "amenities", "latitude", "longitude"
         ])
         && (!request.resource.data.keys().hasAny(["coverImageUrl"])
           || request.resource.data.coverImageUrl == ""
@@ -1330,6 +1376,1258 @@ function validBedRelease(propertyId, roomId, bedId) {
         && (!request.resource.data.keys().hasAny(["amenities"])
           || (request.resource.data.amenities is list
             && request.resource.data.amenities.size() <= 12))
+        && (!request.resource.data.keys().hasAny(["latitude"])
+          || (request.resource.data.latitude is number
+            && request.resource.data.latitude >= -90
+            && request.resource.data.latitude <= 90))
+        && (!request.resource.data.keys().hasAny(["longitude"])
+          || (request.resource.data.longitude is number
+            && request.resource.data.longitude >= -180
+            && request.resource.data.longitude <= 180))
+        && request.resource.data.propertyName is string
+        && request.resource.data.propertyName.size() > 0
+        && request.resource.data.propertyType is string
+        && request.resource.data.genderPreference is string
+        && request.resource.data.address is string
+        && request.resource.data.city is string
+        && request.resource.data.pincode is string
+        && request.resource.data.description is string
+        && request.resource.data.monthlyRent is number
+        && request.resource.data.monthlyRent > 0;
+
+      allow delete: if false;
+
+      // -------------------------------------------------------
+      // ROOMS
+      // -------------------------------------------------------
+
+      match /rooms/{roomId} {
+        function roomBedPath(bedId) {
+          return /databases/$(database)/documents/properties/$(propertyId)/rooms/$(roomId)/beds/$(bedId);
+        }
+
+        function validRoomBedCounterMigration() {
+          return ownsRoom(propertyId, roomId)
+            && !resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+            && request.resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+            && request.resource.data.bedCount is int
+            && request.resource.data.bedCount >= 0
+            && request.resource.data.lastBedMutation is map
+            && request.resource.data.lastBedMutation.type == "NONE"
+            && request.resource.data.lastBedMutation.bedId == ""
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["bedCount", "lastBedMutation", "updatedAt"])
+            && request.resource.data.updatedAt is timestamp;
+        }
+
+        function validRoomBedCountIncrement() {
+          return ownsRoom(propertyId, roomId)
+            && resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+            && resource.data.bedCount is int
+            && request.resource.data.bedCount == resource.data.bedCount + 1
+            && request.resource.data.bedCount <= resource.data.capacity
+            && request.resource.data.lastBedMutation is map
+            && request.resource.data.lastBedMutation.keys().hasAll(["type", "bedId"])
+            && request.resource.data.lastBedMutation.type == "ADD"
+            && request.resource.data.lastBedMutation.bedId is string
+            && request.resource.data.lastBedMutation.bedId.size() > 0
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["bedCount", "lastBedMutation", "updatedAt"])
+            && !exists(roomBedPath(request.resource.data.lastBedMutation.bedId))
+            && existsAfter(roomBedPath(request.resource.data.lastBedMutation.bedId))
+            && getAfter(roomBedPath(request.resource.data.lastBedMutation.bedId)).data.ownerUid == request.auth.uid
+            && request.resource.data.updatedAt is timestamp;
+        }
+
+        function validRoomBedCountDecrement() {
+          let bed = get(roomBedPath(request.resource.data.lastBedMutation.bedId)).data;
+          return ownsRoom(propertyId, roomId)
+            && resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+            && resource.data.bedCount is int
+            && resource.data.bedCount > 0
+            && request.resource.data.bedCount == resource.data.bedCount - 1
+            && request.resource.data.lastBedMutation is map
+            && request.resource.data.lastBedMutation.keys().hasAll(["type", "bedId"])
+            && request.resource.data.lastBedMutation.type == "DELETE"
+            && request.resource.data.lastBedMutation.bedId is string
+            && request.resource.data.lastBedMutation.bedId.size() > 0
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["bedCount", "lastBedMutation", "updatedAt"])
+            && exists(roomBedPath(request.resource.data.lastBedMutation.bedId))
+            && bed.ownerUid == request.auth.uid
+            && bed.status == "AVAILABLE"
+            && !("activeBookingId" in bed)
+            && !("lockedByStudentId" in bed)
+            && !existsAfter(roomBedPath(request.resource.data.lastBedMutation.bedId))
+            && request.resource.data.updatedAt is timestamp;
+        }
+
+        allow read: if ownsProperty(propertyId)
+          || (activeStudent() && propertyIsApproved(propertyId));
+
+        allow create: if ownsProperty(propertyId)
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.roomNumber is string
+          && request.resource.data.floor is string
+          && request.resource.data.roomType is string
+          && request.resource.data.capacity is int
+          && request.resource.data.capacity > 0
+          && request.resource.data.description is string
+          && request.resource.data.bedCount == 0
+          && request.resource.data.lastBedMutation is map
+          && request.resource.data.lastBedMutation.type == "NONE"
+          && request.resource.data.lastBedMutation.bedId == ""
+          && request.resource.data.keys().hasOnly([
+            "ownerUid", "roomNumber", "floor", "roomType", "capacity",
+            "description", "bedCount", "lastBedMutation", "createdAt", "updatedAt"
+          ]);
+
+        // First route ordinary room edits away from the counter validators.
+        // The last mutation marker is intentionally retained after add/delete,
+        // so its type alone must not classify a later normal room edit.
+        allow update: if
+          !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(["bedCount", "lastBedMutation"])
+          ? (
+              ownsRoom(propertyId, roomId)
+              && resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+              && request.resource.data.ownerUid == resource.data.ownerUid
+              && request.resource.data.roomNumber == resource.data.roomNumber
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                "floor", "roomType", "capacity", "description", "updatedAt"
+              ])
+              && request.resource.data.capacity is int
+              && request.resource.data.capacity > 0
+              && request.resource.data.capacity >= resource.data.bedCount
+            )
+          : (
+              request.resource.data.lastBedMutation is map
+                ? (
+                    request.resource.data.lastBedMutation.type == "ADD"
+                      ? validRoomBedCountIncrement()
+                      : (
+                          request.resource.data.lastBedMutation.type == "DELETE"
+                            ? validRoomBedCountDecrement()
+                            : (
+                                !resource.data.keys().hasAll(["bedCount", "lastBedMutation"])
+                                  ? validRoomBedCounterMigration()
+                                  : false
+                              )
+                        )
+                  )
+                : false
+            );
+
+        allow delete: if ownsRoom(propertyId, roomId)
+          && resource.data.bedCount is int
+          && resource.data.bedCount == 0;
+
+        // BEDS
+        // -----------------------------------------------------
+
+        match /beds/{bedId} {
+          allow read: if ownsRoom(propertyId, roomId)
+            || (
+              activeStudent()
+              && propertyIsApproved(propertyId)
+            );
+
+          allow create: if ownsRoom(propertyId, roomId)
+            && request.resource.data.ownerUid == request.auth.uid
+            && request.resource.data.bedNumber is string
+            && request.resource.data.status == "AVAILABLE"
+            && request.resource.data.monthlyRent is number
+            && request.resource.data.monthlyRent >= 0
+            && request.resource.data.expectedAvailableDate == ""
+            && request.resource.data.expectedAvailableAt == null
+            && get(roomPath(propertyId, roomId)).data.bedCount is int
+            && getAfter(roomPath(propertyId, roomId)).data.bedCount
+              == get(roomPath(propertyId, roomId)).data.bedCount + 1
+            && getAfter(roomPath(propertyId, roomId)).data.bedCount
+              <= get(roomPath(propertyId, roomId)).data.capacity
+            && getAfter(roomPath(propertyId, roomId)).data.lastBedMutation.type == "ADD"
+            && getAfter(roomPath(propertyId, roomId)).data.lastBedMutation.bedId == bedId
+            && request.resource.data.keys().hasOnly([
+              "ownerUid", "bedNumber", "status", "monthlyRent",
+              "expectedAvailableDate", "expectedAvailableAt",
+              "createdAt", "updatedAt"
+            ]);
+
+
+
+
+
+allow update: if
+  resource.data.keys().hasAll(["status"])
+  && request.resource.data.keys().hasAll(["status"])
+  && (
+    (
+      request.resource.data.status == "AVAILABLE"
+      && resource.data.status in ["LOCKED", "OCCUPIED"]
+    )
+    ? (
+      // Student cancellation: release the bed after booking cancellation.
+      (
+        resource.data.status in ["LOCKED", "OCCUPIED"]
+        && resource.data.activeBookingId is string
+        && validStudentBedCancellationRelease(propertyId, roomId, bedId)
+      )
+      // Owner releases a bed after final token-payment rejection.
+      || (
+        resource.data.status == "LOCKED"
+        && resource.data.activeBookingId is string
+        && validBedReleaseAfterFinalPaymentRejection(propertyId, roomId, bedId)
+      )
+      // Owner releases a bed after initial booking rejection.
+      || (
+        resource.data.status == "LOCKED"
+        && resource.data.activeBookingId is string
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status", "activeBookingId", "lockedByStudentId",
+          "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
+        ])
+        && request.resource.data.status == "AVAILABLE"
+        && getAfter(bookingPath(resource.data.activeBookingId)).data.status == "REJECTED"
+        && getAfter(bookingPath(resource.data.activeBookingId)).data.ownerDecisionStatus == "REJECTED"
+        && !("activeBookingId" in request.resource.data)
+        && !("lockedByStudentId" in request.resource.data)
+        && request.resource.data.expectedAvailableDate == ""
+        && request.resource.data.expectedAvailableAt == null
+      )
+      // Normal scheduled bed release.
+      || (
+        resource.data.status == "OCCUPIED"
+        && resource.data.activeBookingId is string
+        && resource.data.expectedAvailableAt is timestamp
+        && resource.data.expectedAvailableAt <= request.time
+        && request.resource.data.status == "AVAILABLE"
+        && getAfter(bookingPath(resource.data.activeBookingId)).data.status == "COMPLETED"
+        && (activeStudent() || approvedOwner())
+        && validBedRelease(propertyId, roomId, bedId)
+      )
+    )
+    : (
+      // Student locks an available bed.
+      (
+        resource.data.status == "AVAILABLE"
+        && validStudentBedLock(propertyId, roomId, bedId)
+      )
+      // Owner updates and owner-authorized bed operations.
+      || (
+        resource.data.ownerUid == request.auth.uid
+        && approvedOwner()
+        && (
+          // Owner updates an available bed.
+          (
+            resource.data.status in ["AVAILABLE", "NOTICE"]
+            && ownsBed(propertyId, roomId, bedId)
+            && !("activeBookingId" in resource.data)
+            && request.resource.data.status in ["AVAILABLE", "NOTICE"]
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "status", "monthlyRent", "expectedAvailableDate",
+              "expectedAvailableAt", "updatedAt"
+            ])
+            && request.resource.data.expectedAvailableDate == ""
+            && request.resource.data.expectedAvailableAt == null
+          )
+          // Owner updates an occupied bed's availability schedule.
+          || (
+            resource.data.status == "OCCUPIED"
+            && resource.data.ownerUid == request.auth.uid
+            && request.resource.data.status == "OCCUPIED"
+            && request.resource.data.activeBookingId == resource.data.activeBookingId
+            && request.resource.data.expectedAvailableDate is string
+            && request.resource.data.expectedAvailableAt is timestamp
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
+            ])
+            && getAfter(bookingPath(resource.data.activeBookingId)).data.bedAvailableAt == request.resource.data.expectedAvailableAt
+          )
+          // Owner clears a rejected move-out schedule.
+          || (
+            resource.data.status == "OCCUPIED"
+            && resource.data.ownerUid == request.auth.uid
+            && request.resource.data.status == "OCCUPIED"
+            && request.resource.data.activeBookingId == resource.data.activeBookingId
+            && request.resource.data.expectedAvailableDate == ""
+            && request.resource.data.expectedAvailableAt == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
+            ])
+            && getAfter(bookingPath(resource.data.activeBookingId)).data.status == "APPROVED"
+            && getAfter(bookingPath(resource.data.activeBookingId)).data.moveOutRequestStatus == "REJECTED"
+            && getAfter(bookingPath(resource.data.activeBookingId)).data.ownerId == request.auth.uid
+          )
+          // Payment verification.
+          || (
+            resource.data.status == "LOCKED"
+            && resource.data.activeBookingId is string
+            && validBedOccupiedAfterPayment(propertyId, roomId, bedId)
+          )
+        )
+      )
+    ));
+
+          allow delete: if ownsBed(propertyId, roomId, bedId)
+            && resource.data.status == "AVAILABLE"
+            && !("activeBookingId" in resource.data)
+            && !("lockedByStudentId" in resource.data)
+            && get(roomPath(propertyId, roomId)).data.bedCount is int
+            && getAfter(roomPath(propertyId, roomId)).data.bedCount
+              == get(roomPath(propertyId, roomId)).data.bedCount - 1
+            && getAfter(roomPath(propertyId, roomId)).data.lastBedMutation.type == "DELETE"
+            && getAfter(roomPath(propertyId, roomId)).data.lastBedMutation.bedId == bedId;
+        }
+      }
+    }
+
+    // Collection-group reads need a recursive match. Keep the same
+    // student/owner scoping as the nested booking rent-cycle rule.
+    match /{path=**}/rentCycles/{cycleId} {
+      allow read: if (
+        activeStudent()
+        && resource.data.studentId == request.auth.uid
+      ) || (
+        approvedOwner()
+        && resource.data.ownerId == request.auth.uid
+      );
+    }
+
+    // ---------------------------------------------------------
+    // BOOKINGS
+    // ---------------------------------------------------------
+
+    match /bookings/{bookingId} {
+      allow read: if verifiedUser()
+        && (
+          resource.data.studentId == request.auth.uid
+          || resource.data.ownerId == request.auth.uid
+        );
+
+      allow create: if validBookingCreate(bookingId);
+
+
+
+allow update: if
+  resource.data.keys().hasAll(["status"])
+  && request.resource.data.keys().hasAll(["status"])
+  && (
+    request.resource.data.status == "CANCELLED"
+    ? validStudentBookingCancellation(bookingId)
+    : (
+        request.resource.data.status == "COMPLETED"
+        ? (
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(["actualVacatedDate"])
+            ? validEarlyVacancyConfirmation(bookingId)
+            : validLazyBookingCompletion(bookingId)
+          )
+        : (
+            activeStudent()
+            && (
+              validStudentPaymentBookingUpdate(bookingId)
+              || validStudentMoveOutRequest()
+              || validStudentExtensionRequest()
+            )
+            || (
+              approvedOwner()
+              && (
+                validOwnerPaymentRejection(bookingId)
+                || validOwnerPaymentVerification(bookingId)
+                || validOwnerBookingDecision(bookingId)
+                || validOwnerMoveOutDecision(bookingId)
+                || validOwnerExtensionDecision(bookingId)
+              )
+            )
+          )
+      )
+  );
+
+
+  match /paymentAttempts/{attemptId} {
+        // Both parties to this booking may read its payment attempts.
+        // Students need this read for the transaction's duplicate-attempt
+        // check; owners need it to review submitted payment details.
+        allow read: if exists(bookingPath(bookingId))
+          && (
+            (activeStudent()
+              && get(bookingPath(bookingId)).data.studentId == request.auth.uid)
+            || (approvedOwner()
+              && get(bookingPath(bookingId)).data.ownerId == request.auth.uid)
+          );
+
+        allow create: if validStudentPaymentAttemptCreate(bookingId, attemptId);
+
+        allow update: if validOwnerPaymentAttemptUpdate(bookingId, attemptId);
+
+        allow delete: if false;
+      }
+
+      // -------------------------------------------------------
+      // PHASE 3: RECURRING CALENDAR-MONTH RENT LEDGER
+      // -------------------------------------------------------
+
+      match /rentCycles/{cycleId} {
+        function rentBooking() {
+          return get(bookingPath(bookingId)).data;
+        }
+
+        function rentAttemptPath(attemptId) {
+          return /databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)/paymentAttempts/$(attemptId);
+        }
+
+        function rentPendingLockPath() {
+          return /databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)/paymentAttempts/_pending;
+        }
+
+        function rentPaymentIsPending() {
+          return exists(rentPendingLockPath())
+            && get(rentPendingLockPath()).data.status == "SUBMITTED";
+        }
+
+        allow read: if (
+            activeStudent()
+            && resource.data.studentId == request.auth.uid
+          ) || (
+            approvedOwner()
+            && resource.data.ownerId == request.auth.uid
+          );
+
+        // Owner-side rent generation transactionally checks whether a cycle
+        // document already exists before creating it. A missing cycle has no
+        // resource.data.ownerId, so authorize document gets through the
+        // parent booking's authoritative ownerId instead.
+        allow get: if approvedOwner()
+          && exists(bookingPath(bookingId))
+          && get(bookingPath(bookingId)).data.ownerId == request.auth.uid;
+
+        // Only the property owner issues a monthly rent record. The amount is
+        // capped at the monthly rent saved on the confirmed booking. A partial
+        // first/final month may therefore be lower than the monthly amount.
+        allow create: if approvedOwner()
+          && exists(bookingPath(bookingId))
+          && rentBooking().ownerId == request.auth.uid
+          && rentBooking().status in ["APPROVED", "COMPLETED"]
+          && rentBooking().tokenPaymentStatus == "VERIFIED"
+          && request.resource.data.keys().hasAll([
+            "bookingId", "studentId", "studentName", "ownerId",
+            "propertyId", "propertyName", "month", "periodStart",
+            "periodEnd", "dueDate", "graceEndDate", "monthlyRent",
+            "amountDue", "tokenCreditApplied", "amountPaid", "balance", "creditAmount", "status",
+            "adjustmentReason", "lastPaymentAttemptId", "createdAt", "updatedAt"
+          ])
+          && request.resource.data.keys().hasOnly([
+            "bookingId", "studentId", "studentName", "ownerId",
+            "propertyId", "propertyName", "month", "periodStart",
+            "periodEnd", "dueDate", "graceEndDate", "monthlyRent",
+            "amountDue", "tokenCreditApplied", "amountPaid", "balance", "creditAmount", "status",
+            "adjustmentReason", "lastPaymentAttemptId", "createdAt", "updatedAt"
+          ])
+          && request.resource.data.bookingId == bookingId
+          && request.resource.data.studentId == rentBooking().studentId
+          && request.resource.data.ownerId == request.auth.uid
+          && request.resource.data.propertyId == rentBooking().propertyId
+          && request.resource.data.propertyName == rentBooking().propertyName
+          && request.resource.data.month is string
+          && request.resource.data.month.matches('^[0-9]{4}-[0-9]{2}$')
+          && cycleId == request.resource.data.month
+          && validDateString(request.resource.data.periodStart)
+          && validDateString(request.resource.data.periodEnd)
+          && validDateString(request.resource.data.dueDate)
+          && validDateString(request.resource.data.graceEndDate)
+          && request.resource.data.periodStart <= request.resource.data.periodEnd
+          && request.resource.data.dueDate >= request.resource.data.periodStart
+          && request.resource.data.dueDate <= request.resource.data.periodEnd
+          && request.resource.data.monthlyRent == rentBooking().monthlyRent
+          && request.resource.data.monthlyRent > 0
+          && request.resource.data.amountDue is number
+          && request.resource.data.amountDue > 0
+          && request.resource.data.amountDue <= request.resource.data.monthlyRent
+          && request.resource.data.tokenCreditApplied is number
+          && request.resource.data.tokenCreditApplied >= 0
+          && request.resource.data.tokenCreditApplied <= request.resource.data.amountDue
+          && request.resource.data.tokenCreditApplied <= rentBooking().tokenAmount
+          && request.resource.data.amountPaid == 0
+          && request.resource.data.balance >= 0
+          && request.resource.data.balance <= request.resource.data.amountDue
+          && request.resource.data.balance >= (request.resource.data.amountDue - request.resource.data.tokenCreditApplied - 0.01)
+          && request.resource.data.balance <= (request.resource.data.amountDue - request.resource.data.tokenCreditApplied + 0.01)
+          && request.resource.data.creditAmount == 0
+          && ((request.resource.data.balance <= 0.009 && request.resource.data.status == "PAID")
+            || (request.resource.data.balance > 0.009 && request.resource.data.status == "DUE"))
+          && request.resource.data.adjustmentReason == ""
+          && request.resource.data.lastPaymentAttemptId == ""
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.updatedAt is timestamp;
+
+        function validRentPaymentCycleUpdate() {
+          let booking = get(bookingPath(bookingId)).data;
+          let attemptId = request.resource.data.lastPaymentAttemptId;
+          let attemptRef = rentAttemptPath(attemptId);
+          return approvedOwner()
+            && booking.ownerId == request.auth.uid
+            && booking.status in ["APPROVED", "COMPLETED"]
+            && booking.tokenPaymentStatus == "VERIFIED"
+            && resource.data.ownerId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "amountPaid", "balance", "status",
+              "lastPaymentAttemptId", "updatedAt"
+            ])
+            && attemptId is string
+            && attemptId.size() > 0
+            && existsAfter(attemptRef)
+            && getAfter(attemptRef).data.status == "VERIFIED"
+            && getAfter(attemptRef).data.bookingId == bookingId
+            && getAfter(attemptRef).data.cycleId == cycleId
+            && getAfter(attemptRef).data.studentId == resource.data.studentId
+            && getAfter(attemptRef).data.ownerId == request.auth.uid
+            && getAfter(attemptRef).data.amount
+              >= (request.resource.data.amountPaid - resource.data.amountPaid - 0.01)
+            && getAfter(attemptRef).data.amount
+              <= (request.resource.data.amountPaid - resource.data.amountPaid + 0.01)
+            && request.resource.data.amountPaid > resource.data.amountPaid
+            && request.resource.data.amountPaid <= resource.data.amountDue
+            && request.resource.data.balance >= 0
+            && request.resource.data.balance < resource.data.balance
+            && request.resource.data.balance >= (request.resource.data.amountDue - request.resource.data.tokenCreditApplied - request.resource.data.amountPaid - 0.01)
+            && request.resource.data.balance <= (request.resource.data.amountDue - request.resource.data.tokenCreditApplied - request.resource.data.amountPaid + 0.01)
+            && request.resource.data.status in ["PARTIALLY_PAID", "PAID"]
+            && (
+              (request.resource.data.balance <= 0.009
+                && request.resource.data.status == "PAID")
+              || (request.resource.data.balance > 0.009
+                && request.resource.data.status == "PARTIALLY_PAID")
+            )
+            && request.resource.data.updatedAt is timestamp;
+        }
+
+        // Extension approvals and final move-out dates can change the final
+        // month's prorated amount. Reconciliation preserves verified payments
+        // and exposes any overpayment as a credit instead of deleting history.
+        function validRentCycleAdjustment() {
+          let booking = get(bookingPath(bookingId)).data;
+          let after = request.resource.data;
+          let paid = resource.data.amountPaid;
+          let tokenApplied = after.tokenCreditApplied;
+          let netDue = after.amountDue - tokenApplied;
+          return approvedOwner()
+            && booking.ownerId == request.auth.uid
+            && booking.status in ["APPROVED", "COMPLETED"]
+            && booking.tokenPaymentStatus == "VERIFIED"
+            && resource.data.ownerId == request.auth.uid
+            && after.diff(resource.data).affectedKeys().hasOnly([
+              "periodStart", "periodEnd", "dueDate", "graceEndDate",
+              "amountDue", "tokenCreditApplied", "balance", "creditAmount", "status",
+              "adjustmentReason", "updatedAt"
+            ])
+            && after.adjustmentReason == "MOVE_OUT_OR_EXTENSION_RECALCULATION"
+            && validDateString(after.periodStart)
+            && validDateString(after.periodEnd)
+            && validDateString(after.dueDate)
+            && validDateString(after.graceEndDate)
+            && after.periodStart <= after.periodEnd
+            && after.dueDate >= after.periodStart
+            && after.dueDate <= after.periodEnd
+            && after.amountPaid == paid
+            && after.amountDue is number
+            && after.amountDue >= 0
+            && after.amountDue <= resource.data.monthlyRent
+            && tokenApplied is number
+            && tokenApplied >= 0
+            && tokenApplied <= after.amountDue
+            && tokenApplied <= booking.tokenAmount
+            && (
+              (
+                netDue > paid
+                && after.balance >= (netDue - paid - 0.01)
+                && after.balance <= (netDue - paid + 0.01)
+                && after.creditAmount == 0
+                && after.status in ["DUE", "PARTIALLY_PAID"]
+              )
+              ||
+              (
+                netDue >= (paid - 0.01)
+                && netDue <= (paid + 0.01)
+                && after.balance == 0
+                && after.creditAmount == 0
+                && after.status == "PAID"
+              )
+              ||
+              (
+                netDue < paid
+                && after.balance == 0
+                && after.creditAmount >= (paid - netDue - 0.01)
+                && after.creditAmount <= (paid - netDue + 0.01)
+                && after.status == "CREDIT"
+              )
+              ||
+              (
+                after.amountDue == 0
+                && tokenApplied == 0
+                && paid == 0
+                && after.balance == 0
+                && after.creditAmount == 0
+                && after.status == "VOIDED"
+              )
+              ||
+              (
+                after.amountDue == 0
+                && tokenApplied == 0
+                && paid > 0
+                && after.balance == 0
+                && after.creditAmount == paid
+                && after.status == "CREDIT"
+              )
+            )
+            && after.updatedAt is timestamp;
+        }
+
+        // A pre-move-in cancellation voids rent due while preserving any
+        // verified rent already received as historical credit.
+        function validCancelledBookingRentAdjustment() {
+          let booking = get(bookingPath(bookingId)).data;
+          let after = request.resource.data;
+          let paid = resource.data.amountPaid;
+
+          return approvedOwner()
+            && booking.ownerId == request.auth.uid
+            && booking.status == "CANCELLED"
+            && booking.moveInDateAt is timestamp
+            && booking.updatedAt is timestamp
+            && booking.updatedAt < booking.moveInDateAt
+            && resource.data.ownerId == request.auth.uid
+            && after.diff(resource.data).affectedKeys().hasOnly([
+              "amountDue", "tokenCreditApplied", "balance",
+              "creditAmount", "status", "adjustmentReason", "updatedAt"
+            ])
+            && after.amountDue == 0
+            && after.tokenCreditApplied == 0
+            && after.amountPaid == paid
+            && after.balance == 0
+            && after.creditAmount == paid
+            && after.status == (paid > 0.009 ? "CREDIT" : "VOIDED")
+            && after.adjustmentReason == "BOOKING_CANCELLED_BEFORE_MOVE_IN"
+            && after.updatedAt is timestamp;
+        }
+
+        // Select one rent-cycle update policy from the changed operation.
+        // This avoids evaluating all validation paths for every rejected write.
+        allow update: if
+          request.resource.data.lastPaymentAttemptId
+            != resource.data.lastPaymentAttemptId
+          ? validRentPaymentCycleUpdate()
+          : (
+              request.resource.data.adjustmentReason
+                == "MOVE_OUT_OR_EXTENSION_RECALCULATION"
+                ? (
+                    !rentPaymentIsPending()
+                    ? validRentCycleAdjustment()
+                    : false
+                  )
+                : (
+                    request.resource.data.adjustmentReason
+                      == "BOOKING_CANCELLED_BEFORE_MOVE_IN"
+                    ? (
+                        !rentPaymentIsPending()
+                        ? validCancelledBookingRentAdjustment()
+                        : false
+                      )
+                    : false
+                  )
+            );
+
+        allow delete: if false;
+
+        match /paymentAttempts/{attemptId} {
+          allow read: if exists(bookingPath(bookingId))
+            && (
+              (activeStudent()
+                && get(bookingPath(bookingId)).data.studentId == request.auth.uid)
+              || (approvedOwner()
+                && get(bookingPath(bookingId)).data.ownerId == request.auth.uid)
+            );
+
+          function validPendingLockCreate() {
+            let lockAttemptId = request.resource.data.attemptId;
+            let attemptRef = rentAttemptPath(lockAttemptId);
+            return exists(bookingPath(bookingId))
+              && exists(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId))
+              && request.resource.data.keys().hasAll(["attemptId", "status", "updatedAt"])
+              && request.resource.data.keys().hasOnly(["attemptId", "status", "updatedAt"])
+              && lockAttemptId is string
+              && request.resource.data.updatedAt is timestamp
+              && existsAfter(attemptRef)
+              && getAfter(attemptRef).data.status == request.resource.data.status
+              && getAfter(attemptRef).data.attemptId == lockAttemptId
+              && (
+                (activeStudent()
+                  && request.resource.data.status == "SUBMITTED"
+                  && get(bookingPath(bookingId)).data.studentId == request.auth.uid
+                  && getAfter(attemptRef).data.studentId == request.auth.uid)
+                || (approvedOwner()
+                  && request.resource.data.status in ["VERIFIED", "REJECTED"]
+                  && get(bookingPath(bookingId)).data.ownerId == request.auth.uid
+                  && getAfter(attemptRef).data.ownerId == request.auth.uid)
+              );
+          }
+
+          function validPendingLockUpdate() {
+            let lockAttemptId = request.resource.data.attemptId;
+            let attemptRef = rentAttemptPath(lockAttemptId);
+            return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                "attemptId", "status", "updatedAt"
+              ])
+              && request.resource.data.keys().hasOnly(["attemptId", "status", "updatedAt"])
+              && lockAttemptId is string
+              && request.resource.data.updatedAt is timestamp
+              && existsAfter(attemptRef)
+              && getAfter(attemptRef).data.attemptId == lockAttemptId
+              && getAfter(attemptRef).data.status == request.resource.data.status
+              && (
+                (activeStudent()
+                  && resource.data.status in ["VERIFIED", "REJECTED"]
+                  && request.resource.data.status == "SUBMITTED"
+                  && get(bookingPath(bookingId)).data.studentId == request.auth.uid
+                  && getAfter(attemptRef).data.studentId == request.auth.uid)
+                || (approvedOwner()
+                  && resource.data.status == "SUBMITTED"
+                  && resource.data.attemptId == lockAttemptId
+                  && request.resource.data.status in ["VERIFIED", "REJECTED"]
+                  && get(bookingPath(bookingId)).data.ownerId == request.auth.uid
+                  && getAfter(attemptRef).data.ownerId == request.auth.uid)
+              );
+          }
+
+          allow create: if (attemptId == "_pending" && validPendingLockCreate())
+            || (attemptId != "_pending" && activeStudent()
+            && exists(bookingPath(bookingId))
+            && exists(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId))
+            && get(bookingPath(bookingId)).data.studentId == request.auth.uid
+            && get(bookingPath(bookingId)).data.status in ["APPROVED", "COMPLETED"]
+            && get(bookingPath(bookingId)).data.tokenPaymentStatus == "VERIFIED"
+            && get(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.studentId == request.auth.uid
+            && get(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.ownerId
+              == get(bookingPath(bookingId)).data.ownerId
+            && existsAfter(rentPendingLockPath())
+            && getAfter(rentPendingLockPath()).data.status == "SUBMITTED"
+            && getAfter(rentPendingLockPath()).data.attemptId == attemptId
+            && request.resource.data.keys().hasAll([
+              "attemptId", "bookingId", "cycleId", "studentId",
+              "ownerId", "amount", "utr", "status", "submittedAt",
+              "verifiedAt", "verifiedBy", "rejectionReason"
+            ])
+            && request.resource.data.keys().hasOnly([
+              "attemptId", "bookingId", "cycleId", "studentId",
+              "ownerId", "amount", "utr", "status", "submittedAt",
+              "verifiedAt", "verifiedBy", "rejectionReason"
+            ])
+            && request.resource.data.attemptId == attemptId
+            && request.resource.data.bookingId == bookingId
+            && request.resource.data.cycleId == cycleId
+            && request.resource.data.studentId == request.auth.uid
+            && request.resource.data.ownerId == get(bookingPath(bookingId)).data.ownerId
+            && request.resource.data.amount is number
+            && request.resource.data.amount > 0
+            && request.resource.data.amount <= get(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.balance
+            && request.resource.data.utr is string
+            && request.resource.data.utr.matches('^[A-Za-z0-9]{6,30}$')
+            && existsAfter(rentPaymentUtrClaimPath(request.resource.data.utr.upper()))
+            && getAfter(rentPaymentUtrClaimPath(request.resource.data.utr.upper())).data.utr
+              == request.resource.data.utr.upper()
+            && getAfter(rentPaymentUtrClaimPath(request.resource.data.utr.upper())).data.bookingId == bookingId
+            && getAfter(rentPaymentUtrClaimPath(request.resource.data.utr.upper())).data.cycleId == cycleId
+            && getAfter(rentPaymentUtrClaimPath(request.resource.data.utr.upper())).data.attemptId == attemptId
+            && getAfter(rentPaymentUtrClaimPath(request.resource.data.utr.upper())).data.studentId == request.auth.uid
+            && request.resource.data.status == "SUBMITTED"
+            && request.resource.data.submittedAt is timestamp
+            && request.resource.data.verifiedAt == null
+            && request.resource.data.verifiedBy == null
+            && request.resource.data.rejectionReason == null);
+
+          allow update: if (attemptId == "_pending" && validPendingLockUpdate())
+            || (attemptId != "_pending" && approvedOwner()
+            && resource.data.ownerId == request.auth.uid
+            && resource.data.status == "SUBMITTED"
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              "status", "verifiedAt", "verifiedBy", "rejectionReason"
+            ])
+            && request.resource.data.status in ["VERIFIED", "REJECTED"]
+            && request.resource.data.verifiedAt is timestamp
+            && request.resource.data.verifiedBy == request.auth.uid
+            && existsAfter(rentPendingLockPath())
+            && getAfter(rentPendingLockPath()).data.attemptId == attemptId
+            && getAfter(rentPendingLockPath()).data.status == request.resource.data.status
+            && (
+              (
+                request.resource.data.status == "VERIFIED"
+                && request.resource.data.rejectionReason == null
+                && exists(bookingPath(bookingId))
+                && get(bookingPath(bookingId)).data.status in ["APPROVED", "COMPLETED"]
+                && get(bookingPath(bookingId)).data.tokenPaymentStatus == "VERIFIED"
+                && existsAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId))
+                && getAfter(/databases/$(database)/documents/bookings/$(bookingId)/rentCycles/$(cycleId)).data.lastPaymentAttemptId == attemptId
+              )
+              ||
+              (
+                request.resource.data.status == "REJECTED"
+                && request.resource.data.rejectionReason is string
+                && request.resource.data.rejectionReason.size() > 0
+                && request.resource.data.rejectionReason.size() <= 300
+              )
+            ));
+
+          allow delete: if false;
+        }
+      }
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // OWNER UPI PAYMENT PROFILES
+    // ---------------------------------------------------------
+
+    match /ownerUpiProfiles/{ownerId} {
+      allow read: if activeStudent()
+        || (approvedOwner() && request.auth.uid == ownerId);
+
+      allow create, update: if approvedOwner()
+        && request.auth.uid == ownerId
+        && request.resource.data.keys().hasAll([
+          "ownerId", "upiId", "payeeName", "qrImageUrl", "updatedAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "ownerId", "upiId", "payeeName", "qrImageUrl", "updatedAt"
+        ])
+        && request.resource.data.ownerId == ownerId
+        && request.resource.data.upiId is string
+        && request.resource.data.upiId.size() >= 3
+        && request.resource.data.upiId.size() <= 100
+        && request.resource.data.upiId.matches('^.+@.+$')
+        && request.resource.data.payeeName is string
+        && request.resource.data.payeeName.size() >= 1
+        && request.resource.data.payeeName.size() <= 100
+        && (
+          request.resource.data.qrImageUrl == null
+          || (
+            request.resource.data.qrImageUrl is string
+            && request.resource.data.qrImageUrl.size() <= 2048
+            && request.resource.data.qrImageUrl.matches('^https://.+')
+          )
+        )
+        && request.resource.data.updatedAt is timestamp;
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // OCCUPIED-BED INQUIRIES + PRIVATE CHAT
+    // ---------------------------------------------------------
+
+    match /bedInquiries/{inquiryId} {
+
+      allow create: if activeStudent()
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.studentName == get(userPath(request.auth.uid)).data.fullName
+        && request.resource.data.studentEmail == request.auth.token.email
+        && request.resource.data.studentPhone == get(userPath(request.auth.uid)).data.phoneNumber
+        && request.resource.data.propertyId is string
+        && request.resource.data.roomId is string
+        && request.resource.data.bedId is string
+        && exists(propertyPath(request.resource.data.propertyId))
+        && request.resource.data.ownerId ==
+          get(propertyPath(request.resource.data.propertyId)).data.ownerUid
+        && approvedOwnerUid(request.resource.data.ownerId)
+        && exists(roomPath(
+          request.resource.data.propertyId,
+          request.resource.data.roomId
+        ))
+        && get(roomPath(
+          request.resource.data.propertyId,
+          request.resource.data.roomId
+        )).data.ownerUid == request.resource.data.ownerId
+        && exists(bedPath(
+          request.resource.data.propertyId,
+          request.resource.data.roomId,
+          request.resource.data.bedId
+        ))
+        && get(bedPath(
+          request.resource.data.propertyId,
+          request.resource.data.roomId,
+          request.resource.data.bedId
+        )).data.ownerUid == request.resource.data.ownerId
+        && get(bedPath(
+          request.resource.data.propertyId,
+          request.resource.data.roomId,
+          request.resource.data.bedId
+        )).data.status == "OCCUPIED"
+        && bedExpectedDateMatchesInquiry(
+          request.resource.data.propertyId,
+          request.resource.data.roomId,
+          request.resource.data.bedId,
+          request.resource.data.expectedAvailableDate
+        )
+        && request.resource.data.status == "PENDING"
+        && request.resource.data.ownerReply == ""
+        && validDateString(request.resource.data.requestedMoveInDate)
+        && request.resource.data.expectedAvailableDate is string
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+          "studentId", "studentName", "studentEmail", "studentPhone",
+          "ownerId", "propertyId", "propertyName",
+          "roomId", "roomNumber", "bedId", "bedNumber",
+          "requestedMoveInDate", "expectedAvailableDate",
+          "message", "status", "ownerReply", "createdAt", "updatedAt"
+        ]);
+
+      allow read: if verifiedUser()
+        && (
+          resource.data.studentId == request.auth.uid
+          || (
+            approvedOwner()
+            && resource.data.ownerId == request.auth.uid
+          )
+        );
+
+      allow update: if approvedOwner()
+        && resource.data.ownerId == request.auth.uid
+        && ownsBed(
+          resource.data.propertyId,
+          resource.data.roomId,
+          resource.data.bedId
+        )
+        && !(resource.data.status == "CLOSED"
+          && request.resource.data.status != "CLOSED")
+        && request.resource.data.status in [
+          "PENDING", "VIEWED", "RESPONDED", "CLOSED"
+        ]
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status", "ownerReply", "updatedAt"
+        ])
+        && request.resource.data.updatedAt is timestamp;
+
+      allow delete: if false;
+
+      // -------------------------------------------------------
+      // PRIVATE TWO-WAY CHAT
+      // -------------------------------------------------------
+
+      match /messages/{messageId} {
+
+        allow read: if verifiedUser()
+          && exists(
+            /databases/$(database)/documents/bedInquiries/$(inquiryId)
+          )
+          && (
+            get(
+              /databases/$(database)/documents/bedInquiries/$(inquiryId)
+            ).data.studentId == request.auth.uid
+            || (
+              approvedOwner()
+              && get(
+                /databases/$(database)/documents/bedInquiries/$(inquiryId)
+              ).data.ownerId == request.auth.uid
+            )
+          );
+
+        allow create: if verifiedUser()
+          && exists(
+            /databases/$(database)/documents/bedInquiries/$(inquiryId)
+          )
+          && request.resource.data.keys().hasAll([
+            "inquiryId", "senderId", "senderRole", "text", "createdAt"
+          ])
+          && request.resource.data.keys().hasOnly([
+            "inquiryId", "senderId", "senderRole", "text", "createdAt"
+          ])
+          && request.resource.data.inquiryId == inquiryId
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time
+          && (
+            (
+              activeStudent()
+              && request.resource.data.senderRole == "STUDENT"
+              && get(
+                /databases/$(database)/documents/bedInquiries/$(inquiryId)
+              ).data.studentId == request.auth.uid
+            )
+            || (
+              approvedOwner()
+              && request.resource.data.senderRole == "OWNER"
+              && get(
+                /databases/$(database)/documents/bedInquiries/$(inquiryId)
+              ).data.ownerId == request.auth.uid
+            )
+          );
+
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // LEGACY / OTHER COLLECTIONS
+    // ---------------------------------------------------------
+
+    match /bedLocks/{lockId} {
+      allow read, write: if false;
+    }
+
+    // OWNER KYC APPLICATIONS
+    match /ownerApplications/{applicationId} {
+      allow get: if verifiedUser()
+        && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if verifiedUser()
+        && request.auth.uid == applicationId
+        && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.role == "OWNER"
+        && get(userPath(request.auth.uid)).data.accountStatus == "PENDING_KYC"
+        && request.resource.data.keys().hasAll([
+          "ownerId", "ownerName", "email", "phoneNumber", "propertyName",
+          "propertyType", "propertyAddress", "city", "pincode", "identityType",
+          "identityDocumentSelected", "propertyPhotoCount", "status",
+          "rejectionReason", "submittedAt", "updatedAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "ownerId", "ownerName", "email", "phoneNumber", "propertyName",
+          "propertyType", "propertyAddress", "city", "pincode", "identityType",
+          "identityDocumentSelected", "propertyPhotoCount", "status",
+          "rejectionReason", "submittedAt", "updatedAt"
+        ])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() > 1
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.phoneNumber is string
+        && request.resource.data.phoneNumber.size() >= 10
+        && request.resource.data.phoneNumber.size() <= 16
+        && request.resource.data.propertyName is string
+        && request.resource.data.propertyName.size() > 1
+        && request.resource.data.propertyType in ["PG", "Hostel"]
+        && request.resource.data.propertyAddress is string
+        && request.resource.data.propertyAddress.size() > 5
+        && request.resource.data.city is string
+        && request.resource.data.city.size() > 1
+        && request.resource.data.pincode is string
+        && request.resource.data.pincode.matches("^[0-9]{6}$")
+        && request.resource.data.identityType in ["PAN Card", "Aadhaar"]
+        && request.resource.data.identityDocumentSelected == true
+        && request.resource.data.propertyPhotoCount is int
+        && request.resource.data.propertyPhotoCount >= 1
+        && request.resource.data.propertyPhotoCount <= 20
+        && request.resource.data.status == "PENDING_REVIEW"
+        && request.resource.data.rejectionReason == ""
+        && request.resource.data.submittedAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && getAfter(userPath(request.auth.uid)).data.accountStatus == "PENDING_APPROVAL";
+
+      allow update: if isAdmin()
+        && resource.data.status == "PENDING_REVIEW"
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.status in ["APPROVED", "REJECTED"]
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status", "rejectionReason", "reviewedAt", "reviewedBy", "updatedAt"
+        ])
+        && request.resource.data.reviewedAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.reviewedBy == request.auth.uid
+        && (
+          (request.resource.data.status == "APPROVED"
+            && request.resource.data.rejectionReason == ""
+            && getAfter(userPath(resource.data.ownerId)).data.accountStatus == "APPROVED")
+          ||
+          (request.resource.data.status == "REJECTED"
+            && request.resource.data.rejectionReason is string
+            && request.resource.data.rejectionReason.size() >= 3
+            && request.resource.data.rejectionReason.size() <= 300
+            && getAfter(userPath(resource.data.ownerId)).data.accountStatus == "REJECTED")
+        );
+
+      allow delete: if false;
+    }
+
+    match /staySettings/{propertyId} {
+      allow read: if verifiedUser();
+
+      allow create, update: if ownsProperty(propertyId)
+        && request.resource.data.ownerUid == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    match /bedSchedules/{scheduleId} {
+      allow read: if activeStudent() || approvedOwner();
+
+      allow create, update: if approvedOwner()
+        && request.resource.data.ownerId == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // No reservations collection: SplitStay does not use reservations.
+
+    // ---------------------------------------------------------
+    // PUBLIC USER PROFILES - PRIVATE CHAT DISPLAY NAMES
+    // ---------------------------------------------------------
+
+    match /publicProfiles/{userId} {
+      // Signed-in, email-verified users can read public profile names.
+      allow read: if verifiedUser();
+
+      // Users can create only their own public profile.
+      allow create: if verifiedUser()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasAll([
+          "uid", "fullName", "role"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "uid", "fullName", "role"
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() > 0
+        && request.resource.data.role in ["STUDENT", "OWNER"];
+
+      // Users can update only their own name.
+      allow update: if verifiedUser()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(["fullName"])
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() > 0
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role;
+
+      allow delete: if false;
+    }
+
+    // Firestore rules are deny-by-default. No catch-all rule is needed here.
+  }
+}
+)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "fullName", "phoneNumber", "updatedAt"
+        ])
+      );
+
+      allow delete: if false;
+
+      // A user may register only their own FCM installation. Trusted
+      // senders use the Admin SDK to read these tokens and deliver pushes.
+      match /devices/{deviceId} {
+        allow read: if verifiedUser() && request.auth.uid == userId;
+        allow create, update: if verifiedUser()
+          && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly(["token", "platform", "updatedAt"])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() > 20
+          && request.resource.data.platform == "ANDROID"
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if verifiedUser() && request.auth.uid == userId;
+      }
+
+      // Notification documents are written by a trusted sender (Admin SDK).
+      // Clients may read their own inbox and change only its read marker.
+      match /notifications/{notificationId} {
+        allow read: if verifiedUser() && request.auth.uid == userId;
+        allow update: if verifiedUser()
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(["read", "readAt"])
+          && request.resource.data.read == true
+          && request.resource.data.readAt == request.time;
+        allow create, delete: if false;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // PUBLIC PROFILES FOR PRIVATE CHAT DISPLAY NAMES
+    // ---------------------------------------------------------
+
+    match /publicProfiles/{userId} {
+      allow read: if verifiedUser();
+
+      allow create: if verifiedUser()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasAll([
+          "uid", "fullName", "role"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "uid", "fullName", "role"
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() > 0
+        && request.resource.data.role in ["STUDENT", "OWNER"];
+
+      allow update: if verifiedUser()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(["fullName"])
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() > 0
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role;
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // PROPERTIES
+    // ---------------------------------------------------------
+
+    match /properties/{propertyId} {
+      allow read: if verifiedUser();
+
+      allow create: if approvedOwner()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          "ownerUid", "propertyName", "propertyType",
+          "genderPreference", "address", "city", "pincode",
+          "description", "monthlyRent", "coverImageUrl", "amenities", "latitude", "longitude", "createdAt"
+        ])
+        && (!request.resource.data.keys().hasAny(["coverImageUrl"])
+          || request.resource.data.coverImageUrl == ""
+          || request.resource.data.coverImageUrl.matches("^https://.*"))
+        && (!request.resource.data.keys().hasAny(["amenities"])
+          || (request.resource.data.amenities is list
+            && request.resource.data.amenities.size() <= 12))
+        && request.resource.data.latitude is number
+        && request.resource.data.latitude >= -90
+        && request.resource.data.latitude <= 90
+        && request.resource.data.longitude is number
+        && request.resource.data.longitude >= -180
+        && request.resource.data.longitude <= 180;
+
+      // Only the approved owner may edit their own property. Ownership
+      // and creation metadata are immutable; deletion remains disabled.
+      allow update: if approvedOwner()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "propertyName", "propertyType", "genderPreference", "address",
+          "city", "pincode", "description", "monthlyRent",
+          "coverImageUrl", "amenities", "latitude", "longitude"
+        ])
+        && (!request.resource.data.keys().hasAny(["coverImageUrl"])
+          || request.resource.data.coverImageUrl == ""
+          || request.resource.data.coverImageUrl.matches("^https://.*"))
+        && (!request.resource.data.keys().hasAny(["amenities"])
+          || (request.resource.data.amenities is list
+            && request.resource.data.amenities.size() <= 12))
+        && (!request.resource.data.keys().hasAny(["latitude"])
+          || (request.resource.data.latitude is number
+            && request.resource.data.latitude >= -90
+            && request.resource.data.latitude <= 90))
+        && (!request.resource.data.keys().hasAny(["longitude"])
+          || (request.resource.data.longitude is number
+            && request.resource.data.longitude >= -180
+            && request.resource.data.longitude <= 180))
         && request.resource.data.propertyName is string
         && request.resource.data.propertyName.size() > 0
         && request.resource.data.propertyType is string

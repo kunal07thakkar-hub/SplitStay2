@@ -1,9 +1,14 @@
 name: Firestore Rules Security Tests
 
+concurrency:
+  group: splitstay-firestore-rules-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
       - "fix/**"
+      - "release/**"
   pull_request:
     branches:
       - master

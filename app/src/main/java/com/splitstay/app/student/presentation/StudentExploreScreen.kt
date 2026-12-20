@@ -2,6 +2,8 @@
 package com.splitstay.app.student.presentation
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -11,8 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.platform.LocalConfiguration
@@ -34,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.onDispose
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +48,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.splitstay.app.property.data.PropertyListing
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,6 +71,7 @@ fun StudentExploreScreen(
     var selectedGender by remember { mutableStateOf("Any") }
     var selectedLocality by remember { mutableStateOf("Any area") }
     var maxRent by remember { mutableFloatStateOf(30000f) }
+    var showMap by remember { mutableStateOf(false) }
 
     val categories = listOf("All", "PG", "Hostel", "Apartment", "Flat", "Co-living")
     val ahmedabadLocalities = listOf("Any area", "Satellite", "Vastrapur", "Navrangpura", "Prahlad Nagar", "SG Highway", "Thaltej", "Bopal", "Maninagar", "Chandkheda", "Gota")
@@ -221,6 +231,25 @@ fun StudentExploreScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                if (filteredProperties.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        FilterChip(
+                            selected = !showMap,
+                            onClick = { showMap = false },
+                            label = { Text("List") }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        FilterChip(
+                            selected = showMap,
+                            onClick = { showMap = true },
+                            label = { Text("Map") }
+                        )
+                    }
+                }
+
                 when {
                     isLoading && properties.isEmpty() -> {
                         Column(
@@ -299,18 +328,61 @@ fun StudentExploreScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(
-                                items = filteredProperties,
-                                key = { it.id }
-                            ) { property ->
-                                PropertyResultCard(
-                                    property = property,
-                                    onClick = { onPropertyClick(property.id) }
+                        if (showMap) {
+                            val mappedProperties = filteredProperties.filter {
+                                it.latitude in -90.0..90.0 &&
+                                        it.longitude in -180.0..180.0 &&
+                                        (it.latitude != 0.0 || it.longitude != 0.0)
+                            }
+                            if (mappedProperties.isEmpty()) {
+                                Card(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(20.dp),
+                                        verticalArrangement = Arrangement.Center,
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text("No property pins yet", style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            "Owners need to add a map location to their property before it appears here.",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                OpenStreetMapPropertyPins(
+                                    properties = mappedProperties,
+                                    onPropertyClick = onPropertyClick,
+                                    modifier = Modifier.fillMaxWidth().weight(1f)
                                 )
+                                Text(
+                                    "© OpenStreetMap contributors",
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val withoutPins = filteredProperties.size - mappedProperties.size
+                                if (withoutPins > 0) {
+                                    Text(
+                                        "$withoutPins properties do not have map coordinates yet.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(
+                                    items = filteredProperties,
+                                    key = { it.id }
+                                ) { property ->
+                                    PropertyResultCard(
+                                        property = property,
+                                        onClick = { onPropertyClick(property.id) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -404,6 +476,57 @@ private fun PropertyResultCard(
                     style = MaterialTheme.typography.labelLarge
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun OpenStreetMapPropertyPins(
+    properties: List<PropertyListing>,
+    onPropertyClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val mapView = remember {
+        Configuration.getInstance().userAgentValue = context.packageName
+        MapView(context).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setMultiTouchControls(true)
+            controller.setZoom(12.0)
+        }
+    }
+
+    AndroidView(
+        factory = { mapView },
+        modifier = modifier,
+        update = { map ->
+            map.overlays.removeAll { it is Marker }
+            properties.forEach { property ->
+                val marker = Marker(map).apply {
+                    position = GeoPoint(property.latitude, property.longitude)
+                    title = property.propertyName
+                    snippet = listOf(property.address, property.city)
+                        .filter { it.isNotBlank() }
+                        .joinToString(", ")
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    setOnMarkerClickListener { _, _ ->
+                        onPropertyClick(property.id)
+                        true
+                    }
+                }
+                map.overlays.add(marker)
+            }
+            val first = properties.first()
+            map.controller.setCenter(GeoPoint(first.latitude, first.longitude))
+            map.invalidate()
+        }
+    )
+
+    DisposableEffect(mapView) {
+        mapView.onResume()
+        onDispose {
+            mapView.onPause()
+            mapView.onDetach()
         }
     }
 }

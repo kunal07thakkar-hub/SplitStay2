@@ -56,6 +56,8 @@ class PropertyRepository(
             "monthlyRent" to draft.monthlyRent,
             "coverImageUrl" to draft.coverImageUrl,
             "amenities" to draft.amenities,
+            "latitude" to draft.latitude,
+            "longitude" to draft.longitude,
             "createdAt" to
                     com.google.firebase.firestore.FieldValue.serverTimestamp()
         )
@@ -95,7 +97,9 @@ class PropertyRepository(
                 "description" to draft.description,
                 "monthlyRent" to draft.monthlyRent,
                 "coverImageUrl" to draft.coverImageUrl,
-                "amenities" to draft.amenities
+                "amenities" to draft.amenities,
+                "latitude" to draft.latitude,
+                "longitude" to draft.longitude
             )
         ).await()
     }

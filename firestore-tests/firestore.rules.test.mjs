@@ -420,7 +420,9 @@ describe("SplitStay owner property editing security", () => {
         const db = ownerContext().firestore();
         await assertSucceeds(updateDoc(doc(db, propertyDocPath), {
             coverImageUrl: "https://images.example.com/pg-front.jpg",
-            amenities: ["Wi-Fi", "AC", "Meals", "CCTV"]
+            amenities: ["Wi-Fi", "AC", "Meals", "CCTV"],
+            latitude: 23.0225,
+            longitude: 72.5714
         }));
     });
 
@@ -432,6 +434,14 @@ describe("SplitStay owner property editing security", () => {
         }));
         await assertFails(updateDoc(doc(db, propertyDocPath), {
             amenities: Array.from({ length: 13 }, (_, index) => "Amenity " + index)
+        }));
+        await assertFails(updateDoc(doc(db, propertyDocPath), {
+            latitude: 120.0,
+            longitude: 72.5714
+        }));
+        await assertFails(updateDoc(doc(db, propertyDocPath), {
+            latitude: 23.0225,
+            longitude: -200.0
         }));
     });
 
@@ -1905,6 +1915,32 @@ describe("SplitStay two-step booking cancellation security", () => {
         });
 
         await assertSucceeds(ownerVerifiesTokenPayment());
+    });
+
+    it("allows users to register only their own Android FCM device token", async () => {
+        const db = studentContext().firestore();
+        await assertSucceeds(setDoc(doc(db, `users/${STUDENT_ID}/devices/device-1`), {
+            token: "fcm-device-token-abcdefghijklmnopqrstuvwxyz",
+            platform: "ANDROID",
+            updatedAt: serverTimestamp()
+        }));
+        await assertFails(setDoc(doc(db, `users/${OTHER_STUDENT_ID}/devices/device-2`), {
+            token: "fcm-device-token-abcdefghijklmnopqrstuvwxyz",
+            platform: "ANDROID",
+            updatedAt: serverTimestamp()
+        }));
+    });
+
+    it("does not allow clients to forge trusted notification inbox records", async () => {
+        const db = studentContext().firestore();
+        await assertFails(setDoc(doc(db, `users/${STUDENT_ID}/notifications/fake`), {
+            title: "Fake payment verified",
+            body: "This must be created by a trusted sender.",
+            type: "PAYMENT_UPDATE",
+            route: "STUDENT_BOOKINGS",
+            read: false,
+            createdAt: serverTimestamp()
+        }));
     });
 
     it("allows the owner to reject a submitted token payment", async () => {

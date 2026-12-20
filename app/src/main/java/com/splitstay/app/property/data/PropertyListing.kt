@@ -15,6 +15,8 @@ data class PropertyListing(
     val monthlyRent: Double = 0.0,
     val coverImageUrl: String = "",
     val amenities: List<String> = emptyList(),
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
     val createdAt: Timestamp? = null
 )
 
@@ -28,5 +30,7 @@ data class PropertyDraft(
     val description: String,
     val monthlyRent: Double,
     val coverImageUrl: String = "",
-    val amenities: List<String> = emptyList()
+    val amenities: List<String> = emptyList(),
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0
 )

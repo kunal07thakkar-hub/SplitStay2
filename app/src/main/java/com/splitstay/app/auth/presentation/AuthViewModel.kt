@@ -98,6 +98,15 @@ class AuthViewModel(
     val ownerProfileError: StateFlow<String?> =
         _ownerProfileError.asStateFlow()
 
+    private val _isProfileUpdating = MutableStateFlow(false)
+    val isProfileUpdating: StateFlow<Boolean> = _isProfileUpdating.asStateFlow()
+
+    private val _profileUpdateMessage = MutableStateFlow<String?>(null)
+    val profileUpdateMessage: StateFlow<String?> = _profileUpdateMessage.asStateFlow()
+
+    private val _profileUpdateError = MutableStateFlow<String?>(null)
+    val profileUpdateError: StateFlow<String?> = _profileUpdateError.asStateFlow()
+
     private var studentProfileJob: Job? = null
     private var ownerProfileJob: Job? = null
 
@@ -281,6 +290,59 @@ class AuthViewModel(
 
         _studentProfileError.value = null
         _ownerProfileError.value = null
+    }
+
+    fun updatePersonalDetails(fullName: String, phoneNumber: String) {
+        if (_isProfileUpdating.value) return
+        viewModelScope.launch {
+            _isProfileUpdating.value = true
+            _profileUpdateMessage.value = null
+            _profileUpdateError.value = null
+            try {
+                val updated = userRepository.updatePersonalDetails(fullName, phoneNumber)
+                if (updated.role == "STUDENT") _studentProfile.value = updated
+                if (updated.role == "OWNER") _ownerProfile.value = updated
+                repository.currentUser?.updateProfile(
+                    com.google.firebase.auth.UserProfileChangeRequest.Builder()
+                        .setDisplayName(updated.fullName)
+                        .build()
+                )?.await()
+                _profileUpdateMessage.value = "Profile updated successfully."
+            } catch (exception: Exception) {
+                _profileUpdateError.value = exception.localizedMessage
+                    ?: "Could not update your profile. Please try again."
+            } finally {
+                _isProfileUpdating.value = false
+            }
+        }
+    }
+
+    fun sendPasswordResetEmail() {
+        val email = currentUserEmail
+        if (email.isNullOrBlank()) {
+            _profileUpdateError.value = "No email address is available for this account."
+            return
+        }
+        viewModelScope.launch {
+            _profileUpdateMessage.value = null
+            _profileUpdateError.value = null
+            try {
+                repository.sendPasswordResetEmail(email)
+                _profileUpdateMessage.value = "Password reset link sent to $email."
+            } catch (exception: Exception) {
+                _profileUpdateError.value = exception.localizedMessage
+                    ?: "Could not send the password reset email."
+            }
+        }
+    }
+
+    fun signOut() {
+        stopProfileObservers()
+        repository.signOut()
+        _uiState.value = AuthUiState.Idle
+        _registrationDraft.value = null
+        _profileUpdateMessage.value = null
+        _profileUpdateError.value = null
     }
 
     // -----------------------------------------

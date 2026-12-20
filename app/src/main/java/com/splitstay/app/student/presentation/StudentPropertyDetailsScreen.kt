@@ -174,7 +174,7 @@ fun StudentPropertyDetailsScreen(
                         }
 
                         if (mapQuery.isNotBlank()) {
-                            DetailsSection(title = "Location") {
+                            DetailsSection(title = "Map and directions") {
                                 Text(
                                     "Open the property address in your maps app to check the route and nearby landmarks.",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -182,7 +182,7 @@ fun StudentPropertyDetailsScreen(
                                 )
                                 OutlinedButton(
                                     onClick = {
-                                        val mapUri = Uri.parse("geo:0,0?q=${Uri.encode(mapQuery)}")
+                                        val mapUri = Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(mapQuery)}")
                                         context.startActivity(Intent(Intent.ACTION_VIEW, mapUri))
                                     },
                                     modifier = Modifier.fillMaxWidth()

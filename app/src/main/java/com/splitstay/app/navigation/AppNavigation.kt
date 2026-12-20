@@ -25,6 +25,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.messaging.FirebaseMessaging
 import com.splitstay.app.RoleSelectionScreen
 import com.splitstay.app.SplitStaySplashScreen
 import com.splitstay.app.admin.presentation.AdminReviewDashboardScreen
@@ -42,6 +43,11 @@ import com.splitstay.app.kyc.data.LocalKycRepository
 import com.splitstay.app.kyc.presentation.KycViewModel
 import com.splitstay.app.kyc.presentation.KycViewModelFactory
 import com.splitstay.app.owner.presentation.OwnerApplicationStatusScreen
+import com.splitstay.app.notifications.FcmTokenRegistrar
+import com.splitstay.app.notifications.NotificationCenterScreen
+import com.splitstay.app.notifications.NotificationRepository
+import com.splitstay.app.notifications.NotificationViewModel
+import com.splitstay.app.notifications.NotificationViewModelFactory
 import com.splitstay.app.property.data.PropertyRepository
 import com.splitstay.app.property.presentation.PropertyViewModel
 import com.splitstay.app.property.presentation.PropertyViewModelFactory
@@ -53,7 +59,7 @@ import com.splitstay.app.room.presentation.RoomBedViewModel
 import com.splitstay.app.room.presentation.RoomBedViewModelFactory
 
 @Composable
-fun AppNavigation(internetAvailable: Boolean) {
+fun AppNavigation(internetAvailable: Boolean, notificationRoute: String? = null) {
     val navController = rememberNavController()
     val context = LocalContext.current
 
@@ -67,6 +73,27 @@ fun AppNavigation(internetAvailable: Boolean) {
 
     val firestore = FirebaseFirestore.getInstance()
     val firebaseAuth = FirebaseAuth.getInstance()
+    var signedInUid by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(firebaseAuth.currentUser?.uid)
+    }
+    androidx.compose.runtime.DisposableEffect(firebaseAuth) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            signedInUid = auth.currentUser?.uid
+        }
+        firebaseAuth.addAuthStateListener(listener)
+        onDispose { firebaseAuth.removeAuthStateListener(listener) }
+    }
+    androidx.compose.runtime.LaunchedEffect(signedInUid) {
+        if (signedInUid != null) {
+            FirebaseMessaging.getInstance().token
+                .addOnSuccessListener(FcmTokenRegistrar::register)
+        }
+    }
+
+    val notificationRepository = NotificationRepository(firestore, firebaseAuth)
+    val notificationViewModel: NotificationViewModel = viewModel(
+        factory = NotificationViewModelFactory(notificationRepository)
+    )
 
     val propertyRepository = PropertyRepository(
         firestore = firestore,
@@ -95,12 +122,45 @@ fun AppNavigation(internetAvailable: Boolean) {
     )
 
     NavHost(navController = navController, startDestination = Splash) {
+        androidx.compose.runtime.LaunchedEffect(notificationRoute) {
+            if (notificationRoute != null) {
+                when (notificationRoute) {
+                    "STUDENT_BOOKINGS" -> navController.navigate(StudentBookings)
+                    "OWNER_BOOKINGS" -> navController.navigate(OwnerBookingRequests)
+                    "STUDENT_RENT" -> navController.navigate(StudentRentManagement)
+                    "OWNER_RENT" -> navController.navigate(OwnerRentManagement)
+                    "STUDENT_INQUIRIES" -> navController.navigate(StudentBedInquiries)
+                    "OWNER_INQUIRIES" -> navController.navigate(OwnerBookingRequests)
+                    "OWNER_PROPERTIES" -> navController.navigate(OwnerProperties)
+                    else -> navController.navigate(NotificationCenter)
+                }
+            }
+        }
+
         composable<Splash> {
             SplitStaySplashScreen(
                 internetAvailable = internetAvailable,
                 onContinue = {
                     navController.navigate(RoleSelection) {
                         popUpTo<Splash> { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable<NotificationCenter> {
+            NotificationCenterScreen(
+                viewModel = notificationViewModel,
+                onBack = { navController.popBackStack() },
+                onOpenRoute = { route ->
+                    when (route) {
+                        "STUDENT_BOOKINGS" -> navController.navigate(StudentBookings)
+                        "OWNER_BOOKINGS" -> navController.navigate(OwnerBookingRequests)
+                        "STUDENT_RENT" -> navController.navigate(StudentRentManagement)
+                        "OWNER_RENT" -> navController.navigate(OwnerRentManagement)
+                        "STUDENT_INQUIRIES" -> navController.navigate(StudentBedInquiries)
+                        "OWNER_INQUIRIES" -> navController.navigate(OwnerBookingRequests)
+                        "OWNER_PROPERTIES" -> navController.navigate(OwnerProperties)
                     }
                 }
             )

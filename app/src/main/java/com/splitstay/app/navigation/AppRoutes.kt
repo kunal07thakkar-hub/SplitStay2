@@ -13,6 +13,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object StudentProfile
 @Serializable data object OwnerProfile
 @Serializable data object StudentHome
+@Serializable data object NotificationCenter
 @Serializable data object StudentBookings
 @Serializable data object StudentBedInquiries
 @Serializable data object StudentExplore

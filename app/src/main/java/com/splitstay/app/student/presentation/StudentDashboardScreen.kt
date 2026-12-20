@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import com.splitstay.app.property.data.PropertyListing
+import com.splitstay.app.booking.data.Booking
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +36,7 @@ fun StudentDashboardScreen(
     studentName: String = "Student",
     isLoading: Boolean = false,
     properties: List<PropertyListing> = emptyList(),
+    bookings: List<Booking> = emptyList(),
     onPropertyClick: (String) -> Unit = {},
     errorMessage: String? = null,
     onRetry: () -> Unit = {},
@@ -40,9 +44,17 @@ fun StudentDashboardScreen(
     onBookingsClick: () -> Unit = {},
     onInquiriesClick: () -> Unit = {},
     onRentClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {}
+    onProfileClick: () -> Unit = {},
+    onNotificationsClick: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    val activeBookings = bookings.filter {
+        it.status == "APPROVED" ||
+                (it.status == "PENDING" &&
+                        it.ownerDecisionStatus == "APPROVED" &&
+                        it.tokenPaymentStatus == "VERIFIED")
+    }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+    val latestActiveBooking = activeBookings.firstOrNull()
     PullToRefreshBox(isRefreshing = isLoading, onRefresh = onRetry, modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().background(StudentBackground)) {
             Column(
@@ -64,9 +76,16 @@ fun StudentDashboardScreen(
                         )
                         Text("Find a place that feels like home.", color = StudentSecondary, fontSize = 13.sp)
                     }
-                    Surface(shape = CircleShape, color = Color(0xFFE5E8F2), modifier = Modifier.size(46.dp)) {
-                        IconButton(onClick = onProfileClick) {
-                            Icon(Icons.Default.Person, contentDescription = "Profile", tint = StudentBlue)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(shape = CircleShape, color = Color(0xFFE5E8F2), modifier = Modifier.size(46.dp)) {
+                            IconButton(onClick = onNotificationsClick) {
+                                Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = StudentBlue)
+                            }
+                        }
+                        Surface(shape = CircleShape, color = Color(0xFFE5E8F2), modifier = Modifier.size(46.dp)) {
+                            IconButton(onClick = onProfileClick) {
+                                Icon(Icons.Default.Person, contentDescription = "Profile", tint = StudentBlue)
+                            }
                         }
                     }
                 }
@@ -114,6 +133,15 @@ fun StudentDashboardScreen(
                     item { CategoryCard("Shared Rooms", Icons.Default.Bed, Color(0xFFFFF0D9), onSearchClick) }
                 }
                 Spacer(modifier = Modifier.height(24.dp))
+                DashboardActionCard(
+                    icon = Icons.Default.CalendarMonth,
+                    title = if (latestActiveBooking == null) "Your Booking Status" else "${activeBookings.size} Active Booking${if (activeBookings.size == 1) "" else "s"}",
+                    description = latestActiveBooking?.let {
+                        "${it.propertyName} • Room ${it.roomNumber.ifBlank { "—" }} • Bed ${it.bedNumber.ifBlank { "—" }}"
+                    } ?: "No confirmed stay yet. Explore properties to find your next home.",
+                    onClick = if (latestActiveBooking == null) onSearchClick else onBookingsClick
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 DashboardActionCard(
                     icon = Icons.Default.AccountBalanceWallet,
                     title = "My Rent & Payments",
@@ -203,6 +231,15 @@ private fun DashboardPropertyCard(property: PropertyListing, onClick: () -> Unit
         elevation = CardDefaults.cardElevation(1.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            if (property.coverImageUrl.isNotBlank()) {
+                AsyncImage(
+                    model = property.coverImageUrl,
+                    contentDescription = "Photo of ${property.propertyName}",
+                    modifier = Modifier.fillMaxWidth().height(130.dp),
+                    contentScale = ContentScale.Crop
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
             Text(property.propertyName.ifBlank { "PG accommodation" }, fontWeight = FontWeight.SemiBold, color = StudentText)
             Spacer(modifier = Modifier.height(5.dp))
             Text(

@@ -46,6 +46,7 @@ fun NavGraphBuilder.studentNavGraph(
             val isLoading by authViewModel.isStudentProfileLoading.collectAsState()
             val errorMessage by authViewModel.studentProfileError.collectAsState()
             val properties by propertyViewModel.studentProperties.collectAsState()
+            val bookingState by bookingViewModel.uiState.collectAsState()
             val isPropertiesLoading by propertyViewModel.isStudentLoading.collectAsState()
             val propertyError by propertyViewModel.studentErrorMessage.collectAsState()
 
@@ -59,6 +60,7 @@ fun NavGraphBuilder.studentNavGraph(
                 studentName = profile?.fullName ?: "Student",
                 isLoading = isLoading || isPropertiesLoading,
                 properties = properties,
+                bookings = bookingState.bookings,
                 errorMessage = errorMessage ?: propertyError,
                 onRetry = { authViewModel.loadStudentProfile(); propertyViewModel.retryStudentLoading() },
                 onSearchClick = { navController.navigate(StudentExplore) },
@@ -66,7 +68,8 @@ fun NavGraphBuilder.studentNavGraph(
                 onPropertyClick = { propertyId -> navController.navigate(StudentPropertyDetails(propertyId)) },
                 onInquiriesClick = { navController.navigate(StudentBedInquiries) },
                 onRentClick = { navController.navigate(StudentRentManagement) },
-                onProfileClick = { navController.navigate(StudentProfile) }
+                onProfileClick = { navController.navigate(StudentProfile) },
+                onNotificationsClick = { navController.navigate(NotificationCenter) }
             )
         }
 
@@ -78,8 +81,11 @@ fun NavGraphBuilder.studentNavGraph(
         }
 
         composable<StudentRentManagement> {
+            val bookingState by bookingViewModel.uiState.collectAsState()
+            LaunchedEffect(Unit) { bookingViewModel.observeStudentBookings() }
             StudentRentManagementScreen(
                 viewModel = rentViewModel,
+                bookings = bookingState.bookings,
                 onBack = { navController.popBackStack() }
             )
         }

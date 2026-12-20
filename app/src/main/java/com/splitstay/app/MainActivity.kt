@@ -2,7 +2,13 @@
 package com.splitstay.app
 
 import android.content.Context
+import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.result.contract.ActivityResultContracts
 import com.splitstay.app.navigation.AppNavigation
+import com.splitstay.app.notifications.SplitStayFirebaseMessagingService
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -38,13 +44,25 @@ import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
+    private val notificationPermissionRequest =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     private lateinit var connectivityManager: ConnectivityManager
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private val internetAvailable = mutableStateOf(false)
+    private val notificationRoute = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        notificationRoute.value = intent.getStringExtra(SplitStayFirebaseMessagingService.EXTRA_NOTIFICATION_ROUTE)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
 
         connectivityManager =
             getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -85,10 +103,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             SplitStayTheme {
                 AppNavigation(
-                    internetAvailable = internetAvailable.value
+                    internetAvailable = internetAvailable.value,
+                    notificationRoute = notificationRoute.value
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        notificationRoute.value =
+            intent.getStringExtra(SplitStayFirebaseMessagingService.EXTRA_NOTIFICATION_ROUTE)
     }
 
     private fun checkInternet(): Boolean {

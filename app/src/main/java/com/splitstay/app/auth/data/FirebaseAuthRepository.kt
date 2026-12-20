@@ -152,6 +152,11 @@ class FirebaseAuthRepository(
         return firebaseAuth.currentUser
     }
 
+    suspend fun sendPasswordResetEmail(email: String) {
+        require(email.isNotBlank()) { "No email address is available for this account." }
+        firebaseAuth.sendPasswordResetEmail(email.trim()).await()
+    }
+
     fun signOut() {
         firebaseAuth.signOut()
     }
