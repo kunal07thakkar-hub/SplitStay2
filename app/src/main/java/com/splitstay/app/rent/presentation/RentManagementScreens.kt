@@ -212,20 +212,63 @@ private fun StudentRentCycleCard(
             }
 
             if (expanded) {
-                Text("Rent due: ${rupees(cycle.amountDue)}")
-                Text("Occupied period: ${displayDate(cycle.periodStart)} to ${displayDate(cycle.periodEnd)}")
-                Text("Verified rent payments: ${rupees(cycle.amountPaid)}")
-                if (cycle.tokenCreditApplied > 0.009) {
-                    Text("Booking token adjusted: ${rupees(cycle.tokenCreditApplied)}", color = MaterialTheme.colorScheme.primary)
-                }
-                if (cycle.creditAmount > 0.009) {
-                    Text("Credit / overpayment: ${rupees(cycle.creditAmount)}", color = MaterialTheme.colorScheme.primary)
-                }
-                Text("Due date: ${displayDate(cycle.dueDate)} • Grace through ${displayDate(cycle.graceEndDate)}")
-                when (cycle.displayStatus()) {
-                    "VOIDED" -> Text("This rent cycle was voided after the approved move-out date changed.")
-                    "CREDIT" -> Text("This cycle has an overpayment credit to settle: ${rupees(cycle.creditAmount)}", color = MaterialTheme.colorScheme.primary)
-                    "PAID" -> Text("This rent cycle is fully paid.", color = MaterialTheme.colorScheme.primary)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("Rent details", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Monthly rent", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(rupees(cycle.monthlyRent), fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Rent due", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(rupees(cycle.amountDue), fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Verified payments", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(rupees(cycle.amountPaid), fontWeight = FontWeight.SemiBold)
+                        }
+                        if (cycle.tokenCreditApplied > 0.009) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Booking token adjusted", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(rupees(cycle.tokenCreditApplied), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        if (cycle.creditAmount > 0.009) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Credit / overpayment", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(rupees(cycle.creditAmount), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Divider()
+                        Text("Billing period", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text("${displayDate(cycle.periodStart)} – ${displayDate(cycle.periodEnd)}")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Due date", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(displayDate(cycle.dueDate), fontWeight = FontWeight.Medium)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Grace period ends", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(displayDate(cycle.graceEndDate), fontWeight = FontWeight.Medium)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Payment status", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(cycle.displayStatus(), fontWeight = FontWeight.Bold, color = when (cycle.displayStatus()) {
+                                "PAID" -> MaterialTheme.colorScheme.primary
+                                "OVERDUE" -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.tertiary
+                            })
+                        }
+                        when (cycle.displayStatus()) {
+                            "VOIDED" -> Text("This rent cycle was voided after the approved move-out date changed.", style = MaterialTheme.typography.bodySmall)
+                            "CREDIT" -> Text("This cycle has an overpayment credit to settle: ${rupees(cycle.creditAmount)}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                            "PAID" -> Text("This rent cycle is fully paid.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 if (cycle.balance > 0.009 && attempts.any { it.status == RentPaymentStatus.SUBMITTED }) {

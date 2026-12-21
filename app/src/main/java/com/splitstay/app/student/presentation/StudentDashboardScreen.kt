@@ -98,9 +98,9 @@ fun StudentDashboardScreen(
                                 Box(modifier = Modifier.align(Alignment.TopEnd).size(11.dp).background(Color(0xFFE53935), CircleShape))
                             }
                         }
-                        Surface(shape = CircleShape, color = ArcticBlue, modifier = Modifier.size(56.dp)) {
+                        Surface(shape = CircleShape, color = ArcticBlue, modifier = Modifier.size(48.dp)) {
                             IconButton(onClick = onProfileClick) {
-                                Icon(Icons.Default.Person, contentDescription = "Profile", tint = StudentBlue, modifier = Modifier.size(34.dp))
+                                Icon(Icons.Default.Person, contentDescription = "Profile", tint = StudentBlue, modifier = Modifier.size(26.dp))
                             }
                         }
                     }

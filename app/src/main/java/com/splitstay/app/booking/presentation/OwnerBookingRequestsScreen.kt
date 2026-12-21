@@ -67,6 +67,15 @@ fun OwnerBookingRequestsScreen(
     val state by viewModel.uiState.collectAsState()
     var selectedWorkspace by remember { mutableStateOf("Overview") }
     var selectedBookingFilter by remember { mutableStateOf("All") }
+    var bookingSearchQuery by remember { mutableStateOf("") }
+    val bookingSearch = bookingSearchQuery.trim()
+    val matchesBookingSearch: (Booking) -> Boolean = { booking ->
+        bookingSearch.isBlank() ||
+                booking.studentName.contains(bookingSearch, ignoreCase = true) ||
+                booking.propertyName.contains(bookingSearch, ignoreCase = true) ||
+                booking.roomNumber.contains(bookingSearch, ignoreCase = true) ||
+                booking.bedNumber.contains(bookingSearch, ignoreCase = true)
+    }
     val bookingFilters = listOf("All", "Pending", "Approved", "Rejected", "Cancelled", "Completed")
 
     // Only one payment-attempt listener is active in the ViewModel.
@@ -83,13 +92,13 @@ fun OwnerBookingRequestsScreen(
     val newBookingRequests = state.bookings.filter {
         it.status == BookingStatus.PENDING.name &&
                 it.ownerDecisionStatus == "PENDING"
-    }
+    }.filter(matchesBookingSearch)
 
     val awaitingPaymentBookings = state.bookings.filter {
         it.status == BookingStatus.PENDING.name &&
                 it.ownerDecisionStatus == "APPROVED" &&
                 it.tokenPaymentStatus == TokenPaymentStatus.PENDING.name
-    }
+    }.filter(matchesBookingSearch)
 
     val moveOutBookings = state.bookings.filter {
         it.status == BookingStatus.APPROVED.name &&
@@ -98,7 +107,8 @@ fun OwnerBookingRequestsScreen(
                     MoveOutRequestStatus.APPROVED.name,
                     MoveOutRequestStatus.REJECTED.name
                 )
-    }.sortedByDescending { it.moveOutRequestedAt?.toDate()?.time ?: 0L }
+    }.filter(matchesBookingSearch)
+        .sortedByDescending { it.moveOutRequestedAt?.toDate()?.time ?: 0L }
 
     val pendingMoveOutBookings = moveOutBookings.filter {
         it.moveOutRequestStatus == MoveOutRequestStatus.PENDING.name
@@ -110,18 +120,26 @@ fun OwnerBookingRequestsScreen(
                 booking.actualVacatedDate.isBlank() &&
                 (runCatching { LocalDate.parse(booking.moveInDate) }.getOrNull()
                     ?.let { !it.isAfter(LocalDate.now()) } ?: false)
-    }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+    }.filter(matchesBookingSearch)
+        .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
 
     val pendingExtensionBookings = state.bookings.filter {
         it.status == BookingStatus.APPROVED.name &&
                 it.moveOutRequestStatus == MoveOutRequestStatus.APPROVED.name &&
                 it.extensionRequestStatus == ExtensionRequestStatus.PENDING.name
+    }.filter(matchesBookingSearch)
+
+    val filteredOwnerInquiries = state.ownerBedInquiries.filter {
+        bookingSearch.isBlank() ||
+                it.studentName.contains(bookingSearch, ignoreCase = true) ||
+                it.propertyName.contains(bookingSearch, ignoreCase = true) ||
+                it.message.contains(bookingSearch, ignoreCase = true)
     }
 
     val otherBookings = state.bookings.filter { booking ->
         val matchesFilter = selectedBookingFilter == "All" ||
                 booking.status.equals(selectedBookingFilter, ignoreCase = true)
-        matchesFilter &&
+        matchesFilter && matchesBookingSearch(booking) &&
                 booking !in newBookingRequests &&
                 booking !in awaitingPaymentBookings &&
                 !(booking.status == BookingStatus.APPROVED.name &&
@@ -190,6 +208,19 @@ fun OwnerBookingRequestsScreen(
                             text = it,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+
+                if (selectedWorkspace != "Overview") {
+                    item {
+                        OutlinedTextField(
+                            value = bookingSearchQuery,
+                            onValueChange = { bookingSearchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Search in ${selectedWorkspace}") },
+                            placeholder = { Text("Student, property, room or bed") }
                         )
                     }
                 }
@@ -514,13 +545,21 @@ fun OwnerBookingRequestsScreen(
                                         }
                 } else {
                     item {
-                                            SectionHeading(title = "Bed Inquiries", count = state.ownerBedInquiries.size)
+                                            SectionHeading(title = "Bed Inquiries", count = filteredOwnerInquiries.size)
                                             Text(text = "An inquiry does not reserve a bed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        if (state.ownerBedInquiries.isEmpty()) {
-                                            item { EmptySectionText(if (state.isLoadingOwnerInquiries) "Loading bed inquiries..." else "No bed inquiries found.") }
+                                        if (filteredOwnerInquiries.isEmpty()) {
+                                            item {
+                                                EmptySectionText(
+                                                    when {
+                                                        state.isLoadingOwnerInquiries -> "Loading bed inquiries..."
+                                                        bookingSearch.isNotBlank() -> "No matching inquiries found."
+                                                        else -> "No bed inquiries found."
+                                                    }
+                                                )
+                                            }
                                         } else {
-                                            items(items = state.ownerBedInquiries, key = { "inquiry-${it.id}" }) { inquiry ->
+                                            items(items = filteredOwnerInquiries, key = { "inquiry-${it.id}" }) { inquiry ->
                                                 OwnerBedInquiryCard(
                                                     inquiry = inquiry,
                                                     isSubmitting = state.isSubmitting,
