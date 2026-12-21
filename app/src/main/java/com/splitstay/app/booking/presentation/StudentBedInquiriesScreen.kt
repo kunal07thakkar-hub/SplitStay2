@@ -195,8 +195,8 @@ private fun StudentInquiryCard(
     onOpenChat: () -> Unit
 ) {
     val statusColor = when (inquiry.status.uppercase()) {
-        "RESPONDED" -> Color(0xFF15803D)
-        "CLOSED" -> Color(0xFF64748B)
+        "RESPONDED" -> Color(0xFF28785F)
+        "CLOSED" -> Color(0xFF63748A)
         "VIEWED" -> Color(0xFFB45309)
         else -> InquiryBlue
     }

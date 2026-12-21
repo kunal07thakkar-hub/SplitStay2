@@ -73,7 +73,7 @@ fun StudentWelcomeScreen(
                 .height(54.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF273469)
+                containerColor = Color(0xFF203B60)
             )
         ) {
             Text("Continue to SplitStay")

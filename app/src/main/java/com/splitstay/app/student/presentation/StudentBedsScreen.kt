@@ -315,7 +315,7 @@ fun StudentBedsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusLegend("Available", Color(0xFFDCFCE7), Color(0xFF166534))
+                    StatusLegend("Available", Color(0xFFE3F3EE), Color(0xFF28785F))
                     StatusLegend("Notice", Color(0xFFFEF3C7), Color(0xFF92400E))
                 }
 
@@ -331,7 +331,7 @@ fun StudentBedsScreen(
                 bookingMessage?.let {
                     Text(
                         text = it,
-                        color = Color(0xFF166534),
+                        color = Color(0xFF28785F),
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -462,9 +462,9 @@ private fun BedResultCard(
 
     val (label, backgroundColor, contentColor) = when {
         status == BedStatus.AVAILABLE.name && requestSent ->
-            Triple("Request sent", Color(0xFFEDE9FE), Color(0xFF6D28D9))
+            Triple("Request sent", Color(0xFFF0EBF8), Color(0xFF69529B))
         status == BedStatus.AVAILABLE.name ->
-            Triple("Available", Color(0xFFDCFCE7), Color(0xFF166534))
+            Triple("Available", Color(0xFFE3F3EE), Color(0xFF28785F))
 
         status == BedStatus.NOTICE.name ->
             Triple("Notice", Color(0xFFFEF3C7), Color(0xFF92400E))

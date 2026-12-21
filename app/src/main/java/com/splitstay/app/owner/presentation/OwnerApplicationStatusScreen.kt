@@ -28,7 +28,7 @@ fun OwnerApplicationStatusScreen(
     val approved = status == "APPROVED"
     val rejected = status == "REJECTED"
     val color = when (status) {
-        "APPROVED" -> Color(0xFF16A34A)
+        "APPROVED" -> Color(0xFF28785F)
         "REJECTED" -> Color(0xFFDC2626)
         else -> MaterialTheme.colorScheme.tertiary
     }
@@ -78,7 +78,7 @@ fun OwnerApplicationStatusScreen(
                     modifier = Modifier.size(58.dp)
                 )
                 Spacer(Modifier.height(14.dp))
-                Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF26364A))
                 Text(status.replace("_", " "), color = color, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
                 Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 21.sp)
@@ -94,7 +94,7 @@ fun OwnerApplicationStatusScreen(
                 Column(Modifier.padding(16.dp)) {
                     Text("Reason for rejection", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    Text(application.rejectionReason, color = Color(0xFF334155))
+                    Text(application.rejectionReason, color = Color(0xFF26364A))
                 }
             }
         }
