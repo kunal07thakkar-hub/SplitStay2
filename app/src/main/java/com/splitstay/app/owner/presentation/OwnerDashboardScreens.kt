@@ -183,29 +183,52 @@ fun OwnerDashboardScreen(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Overview", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OwnerText)
-                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val compact = maxWidth < 340.dp
-                            if (compact) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    OwnerStatCard("Total occupied beds", occupiedBedCount.toString(), Icons.Default.Bed, Modifier.fillMaxWidth(), onBedsClick)
-                                    OwnerStatCard("Available beds", availableBedCount.toString(), Icons.Default.BedroomParent, Modifier.fillMaxWidth(), onBedsClick)
-                                    OwnerStatCard("Total properties", propertyCount.toString(), Icons.Default.Apartment, Modifier.fillMaxWidth(), onPropertiesClick)
-                                    OwnerStatCard("Total new requests", newRequestCount.toString(), Icons.Default.Bookmark, Modifier.fillMaxWidth(), onBookingsClick)
-                                    OwnerStatCard("Total earnings", "₹" + String.format(Locale("en", "IN"), "%,.0f", totalEarnings), Icons.Default.AccountBalanceWallet, Modifier.fillMaxWidth(), onEarningsClick)
-                                }
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        OwnerStatCard("Total occupied beds", occupiedBedCount.toString(), Icons.Default.Bed, Modifier.weight(1f), onBedsClick)
-                                        OwnerStatCard("Available beds", availableBedCount.toString(), Icons.Default.BedroomParent, Modifier.weight(1f), onBedsClick)
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        OwnerStatCard("Total properties", propertyCount.toString(), Icons.Default.Apartment, Modifier.weight(1f), onPropertiesClick)
-                                        OwnerStatCard("Total new requests", newRequestCount.toString(), Icons.Default.Bookmark, Modifier.weight(1f), onBookingsClick)
-                                    }
-                                    OwnerStatCard("Total earnings", "₹" + String.format(Locale("en", "IN"), "%,.0f", totalEarnings), Icons.Default.AccountBalanceWallet, Modifier.fillMaxWidth(), onEarningsClick)
-                                }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OwnerStatCard(
+                                    "Total occupied beds",
+                                    occupiedBedCount.toString(),
+                                    Icons.Default.Bed,
+                                    Modifier.weight(1f),
+                                    onBedsClick
+                                )
+                                OwnerStatCard(
+                                    "Available beds",
+                                    availableBedCount.toString(),
+                                    Icons.Default.BedroomParent,
+                                    Modifier.weight(1f),
+                                    onBedsClick
+                                )
                             }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OwnerStatCard(
+                                    "Total properties",
+                                    propertyCount.toString(),
+                                    Icons.Default.Apartment,
+                                    Modifier.weight(1f),
+                                    onPropertiesClick
+                                )
+                                OwnerStatCard(
+                                    "Total new requests",
+                                    newRequestCount.toString(),
+                                    Icons.Default.Bookmark,
+                                    Modifier.weight(1f),
+                                    onBookingsClick
+                                )
+                            }
+                            OwnerStatCard(
+                                "Total earnings",
+                                "₹" + String.format(Locale("en", "IN"), "%,.0f", totalEarnings),
+                                Icons.Default.AccountBalanceWallet,
+                                Modifier.fillMaxWidth(),
+                                onEarningsClick
+                            )
                         }
                     }
                 }
@@ -1139,26 +1162,36 @@ private fun OwnerStatCard(
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(icon, contentDescription = null, tint = OwnerBlue, modifier = Modifier.size(22.dp))
-            Text(
-                title,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
-                maxLines = 2,
-                color = SecondaryText
-            )
-            Text(
-                value,
-                fontSize = 21.sp,
-                lineHeight = 25.sp,
-                maxLines = 1,
-                fontWeight = FontWeight.Bold,
-                color = OwnerText
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val compactCard = maxWidth < 150.dp
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(if (compactCard) 8.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactCard) 4.dp else 6.dp)
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = OwnerBlue,
+                    modifier = Modifier.size(if (compactCard) 19.dp else 22.dp)
+                )
+                Text(
+                    title,
+                    fontSize = if (compactCard) 11.sp else 12.sp,
+                    lineHeight = if (compactCard) 13.sp else 15.sp,
+                    maxLines = 2,
+                    color = SecondaryText
+                )
+                Text(
+                    value,
+                    fontSize = if (compactCard) 18.sp else 21.sp,
+                    lineHeight = if (compactCard) 21.sp else 25.sp,
+                    maxLines = 1,
+                    fontWeight = FontWeight.Bold,
+                    color = OwnerText
+                )
+            }
         }
     }
 }

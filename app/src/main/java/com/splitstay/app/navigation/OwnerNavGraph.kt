@@ -127,10 +127,6 @@ fun NavGraphBuilder.ownerNavGraph(
                 onBookingsClick = { navController.navigate(OwnerBookingRequests) },
                 onBedsClick = { navController.navigate(OwnerRoomBedManagement) },
                 onEarningsClick = { navController.navigate(OwnerRentManagement) },
-                onStudentsClick = {
-                    navController.currentBackStackEntry?.savedStateHandle?.set("ownerRentInitialView", "Residents")
-                    navController.navigate(OwnerRentManagement)
-                },
                 onProfileClick = { navController.navigate(OwnerProfile) },
                 onBackClick = { requestDashboardExit?.invoke() },
             )

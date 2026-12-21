@@ -25,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -605,19 +606,23 @@ private fun OwnerRentCycleCard(
                 Text(if (expanded) "Hide details" else "View rent and payment details")
             }
             if (expanded) {
-                Text("Booking: ${cycle.bookingId}", style = MaterialTheme.typography.bodySmall)
-                Text("Occupied: ${displayDate(cycle.periodStart)} to ${displayDate(cycle.periodEnd)}")
-                Text("Rent due: ${rupees(cycle.amountDue)}")
+                Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("RENT DETAILS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                RentDetailRow("Occupied period", "${displayDate(cycle.periodStart)} – ${displayDate(cycle.periodEnd)}")
+                RentDetailRow("Rent due", rupees(cycle.amountDue))
                 if (cycle.tokenCreditApplied > 0.009) {
-                    Text("Booking token adjusted: ${rupees(cycle.tokenCreditApplied)}", color = MaterialTheme.colorScheme.primary)
+                    RentDetailRow("Token credited", rupees(cycle.tokenCreditApplied), MaterialTheme.colorScheme.primary)
                 }
-                Text("Rent payments verified: ${rupees(cycle.amountPaid)}")
+                RentDetailRow("Verified payments", rupees(cycle.amountPaid))
                 if (cycle.creditAmount > 0.009) {
-                    Text("Credit / overpayment: ${rupees(cycle.creditAmount)}", color = MaterialTheme.colorScheme.primary)
+                    RentDetailRow("Available credit", rupees(cycle.creditAmount), MaterialTheme.colorScheme.primary)
                 }
-                Text("Due ${displayDate(cycle.dueDate)} • Grace through ${displayDate(cycle.graceEndDate)}")
+                RentDetailRow("Due date", displayDate(cycle.dueDate))
+                RentDetailRow("Grace period ends", displayDate(cycle.graceEndDate))
+                Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("PAYMENT SUBMISSIONS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 if (attempts.isEmpty()) {
-                    Text("No rent payment submissions for this cycle.")
+                    Text("No rent payment submissions for this cycle.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 attempts.forEach { attempt ->
                     OwnerRentAttemptItem(
@@ -629,6 +634,22 @@ private fun OwnerRentCycleCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RentDetailRow(
+    label: String,
+    value: String,
+    valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(label, modifier = Modifier.weight(0.9f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, modifier = Modifier.weight(1.1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = valueColor, textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }
 
@@ -652,8 +673,8 @@ private fun OwnerRentAttemptItem(
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text("Payment: ${rupees(attempt.amount)}", fontWeight = FontWeight.SemiBold)
-            Text("UTR: ${attempt.utr}")
-            Text("Status: ${attempt.status}")
+            RentDetailRow("UTR / reference", attempt.utr)
+            RentDetailRow("Status", attempt.status, MaterialTheme.colorScheme.primary)
             if (!attempt.rejectionReason.isNullOrBlank()) {
                 Text("Reason: ${attempt.rejectionReason}", color = MaterialTheme.colorScheme.error)
             }
