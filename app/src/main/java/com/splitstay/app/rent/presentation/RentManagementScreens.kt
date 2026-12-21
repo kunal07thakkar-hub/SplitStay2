@@ -423,6 +423,11 @@ fun OwnerRentManagementScreen(
                 )
             }
             if (selectedView == "Residents") {
+                Text(
+                    "Residents lists students with a confirmed stay who have moved in and have not been marked as vacated. Resident history keeps completed or vacated stays for reference; it does not represent a current rent balance.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 OutlinedButton(
                     onClick = onManageStudents,
                     modifier = Modifier.fillMaxWidth()

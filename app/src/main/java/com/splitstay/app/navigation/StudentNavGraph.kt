@@ -95,7 +95,8 @@ fun NavGraphBuilder.studentNavGraph(
                     propertyViewModel.retryStudentLoading()
                     bookingViewModel.observeStudentBookings()
                 },
-                onSearchClick = { navController.navigate(StudentExplore) },
+                onSearchClick = { navController.navigate(StudentExplore()) },
+                onCategoryClick = { category -> navController.navigate(StudentExplore(category)) },
                 onBookingsClick = { navController.navigate(StudentBookings) },
                 onPropertyClick = { propertyId -> navController.navigate(StudentPropertyDetails(propertyId)) },
                 onInquiriesClick = { navController.navigate(StudentBedInquiries) },
@@ -130,7 +131,8 @@ fun NavGraphBuilder.studentNavGraph(
             )
         }
 
-        composable<StudentExplore> {
+        composable<StudentExplore> { entry ->
+            val route = entry.toRoute<StudentExplore>()
             val properties by propertyViewModel.studentProperties.collectAsState()
             val isLoading by propertyViewModel.isStudentLoading.collectAsState()
             val errorMessage by propertyViewModel.studentErrorMessage.collectAsState()
@@ -142,7 +144,8 @@ fun NavGraphBuilder.studentNavGraph(
                 errorMessage = errorMessage,
                 onRetry = { propertyViewModel.retryStudentLoading() },
                 onBack = { navController.popBackStack() },
-                onPropertyClick = { propertyId -> navController.navigate(StudentPropertyDetails(propertyId)) }
+                onPropertyClick = { propertyId -> navController.navigate(StudentPropertyDetails(propertyId)) },
+                initialCategory = route.category
             )
         }
 
@@ -206,6 +209,7 @@ fun NavGraphBuilder.studentNavGraph(
             val selectedRoom = rooms.firstOrNull { it.id == route.roomId }
 
             LaunchedEffect(route.propertyId, route.roomId) {
+                bookingViewModel.clearMessages()
                 roomBedViewModel.observeStudentBeds(route.propertyId, route.roomId)
             }
 

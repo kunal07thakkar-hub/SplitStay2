@@ -59,6 +59,7 @@ class BookingViewModel(
     val uiState: StateFlow<BookingUiState> = _uiState.asStateFlow()
 
     private var observationJob: Job? = null
+    private var observedBookingOwnerRole: Boolean? = null
     private var inquiryObservationJob: Job? = null
     private var ownerInquiryObservationJob: Job? = null
     private var studentInquiryObservationJob: Job? = null
@@ -260,6 +261,7 @@ class BookingViewModel(
     // ---------------------------------------------------------
 
     fun observeOwnerBedInquiries() {
+        if (ownerInquiryObservationJob?.isActive == true) return
         ownerInquiryObservationJob?.cancel()
 
         ownerInquiryObservationJob = viewModelScope.launch {
@@ -356,7 +358,9 @@ class BookingViewModel(
     }
 
     private fun observeBookings(isOwner: Boolean) {
+        if (observationJob?.isActive == true && observedBookingOwnerRole == isOwner) return
         observationJob?.cancel()
+        observedBookingOwnerRole = isOwner
 
         observationJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(

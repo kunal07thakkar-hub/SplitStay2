@@ -345,24 +345,6 @@ fun StudentBedsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                inquiryMessage?.let {
-                    Text(
-                        text = it,
-                        color = Color(0xFF166534),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                inquiryError?.let {
-                    Text(
-                        text = it,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
                 if (isSubmittingBooking || isSubmittingInquiry) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

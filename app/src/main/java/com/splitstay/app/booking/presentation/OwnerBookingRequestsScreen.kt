@@ -90,10 +90,26 @@ fun OwnerBookingRequestsScreen(
                 it.tokenPaymentStatus == TokenPaymentStatus.PENDING.name
     }
 
-    val pendingMoveOutBookings = state.bookings.filter {
+    val moveOutBookings = state.bookings.filter {
         it.status == BookingStatus.APPROVED.name &&
-                it.moveOutRequestStatus == MoveOutRequestStatus.PENDING.name
+                it.moveOutRequestStatus in setOf(
+                    MoveOutRequestStatus.PENDING.name,
+                    MoveOutRequestStatus.APPROVED.name,
+                    MoveOutRequestStatus.REJECTED.name
+                )
+    }.sortedByDescending { it.moveOutRequestedAt?.toDate()?.time ?: 0L }
+
+    val pendingMoveOutBookings = moveOutBookings.filter {
+        it.moveOutRequestStatus == MoveOutRequestStatus.PENDING.name
     }
+
+    val activeStudentBookings = state.bookings.filter { booking ->
+        booking.status == BookingStatus.APPROVED.name &&
+                booking.tokenPaymentStatus == TokenPaymentStatus.VERIFIED.name &&
+                booking.actualVacatedDate.isBlank() &&
+                (runCatching { LocalDate.parse(booking.moveInDate) }.getOrNull()
+                    ?.let { !it.isAfter(LocalDate.now()) } ?: false)
+    }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
 
     val pendingExtensionBookings = state.bookings.filter {
         it.status == BookingStatus.APPROVED.name &&
@@ -184,6 +200,9 @@ fun OwnerBookingRequestsScreen(
                             OwnerWorkspaceCard("New move-in requests", newBookingRequests.size, "Review and decide on student applications") {
                                 selectedWorkspace = "New move-in"
                             }
+                            OwnerWorkspaceCard("Active students / occupied beds", activeStudentBookings.size, "View confirmed residents, assigned rooms and bed details") {
+                                selectedWorkspace = "Active Students"
+                            }
                             OwnerWorkspaceCard("Token payment verification", awaitingPaymentBookings.size, "Review UTRs and submitted payment proofs") {
                                 selectedWorkspace = "Token verification"
                             }
@@ -250,6 +269,43 @@ fun OwnerBookingRequestsScreen(
                                                 )
                                             }
                                         }
+                } else if (selectedWorkspace == "Active Students") {
+                    item {
+                        SectionHeading(
+                            title = "Active Students / Occupied Beds",
+                            count = activeStudentBookings.size
+                        )
+                        Text(
+                            "Students with a verified booking who have reached their move-in date and have not been marked as vacated.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (activeStudentBookings.isEmpty()) {
+                        item { EmptySectionText("No active students found.") }
+                    } else {
+                        items(
+                            items = activeStudentBookings,
+                            key = { "active-student-${it.id}" }
+                        ) { booking ->
+                            OwnerBookingCard(
+                                booking = booking,
+                                isSubmitting = state.isSubmitting,
+                                onApprove = { viewModel.approveBooking(booking.id) },
+                                onReject = { viewModel.rejectBooking(booking.id) },
+                                onApproveMoveOut = { viewModel.approveMoveOutRequest(booking.id) },
+                                onRejectMoveOut = { viewModel.rejectMoveOutRequest(booking.id) },
+                                onApproveExtension = { viewModel.approveExtensionRequest(booking.id) },
+                                onRejectExtension = { viewModel.rejectExtensionRequest(booking.id) },
+                                onConfirmVacated = {
+                                    viewModel.confirmStudentVacated(
+                                        bookingId = booking.id,
+                                        actualVacatedDate = LocalDate.now().toString()
+                                    )
+                                }
+                            )
+                        }
+                    }
                 } else if (selectedWorkspace == "Token verification") {
                     item {
                                             SectionHeading(
@@ -310,17 +366,17 @@ fun OwnerBookingRequestsScreen(
                     item {
                                             SectionHeading(
                                                 title = "Move-out Requests",
-                                                count = pendingMoveOutBookings.size
+                                                count = moveOutBookings.size
                                             )
                                         }
                         
-                                        if (pendingMoveOutBookings.isEmpty()) {
+                                        if (moveOutBookings.isEmpty()) {
                                             item {
-                                                EmptySectionText("No pending move-out requests.")
+                                                EmptySectionText("No move-out requests yet.")
                                             }
                                         } else {
                                             items(
-                                                items = pendingMoveOutBookings,
+                                                items = moveOutBookings,
                                                 key = { "move-out-${it.id}" }
                                             ) { booking ->
                                                 OwnerBookingCard(
@@ -351,11 +407,16 @@ fun OwnerBookingRequestsScreen(
                                         }
                 } else if (selectedWorkspace == "Extensions") {
                     item {
-                                            SectionHeading(
-                                                title = "Extension Requests",
-                                                count = pendingExtensionBookings.size
-                                            )
-                                        }
+                        SectionHeading(
+                            title = "Extension Requests",
+                            count = pendingExtensionBookings.size
+                        )
+                        Text(
+                            "Review requests to extend an already approved move-out date by 1–7 days. The current approved date stays in effect unless you approve the request.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                         
                                         if (pendingExtensionBookings.isEmpty()) {
                                             item {

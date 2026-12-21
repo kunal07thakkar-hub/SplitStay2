@@ -219,7 +219,7 @@ fun StudentBookingsScreen(
     if (bookingForExtension != null) {
         val booking = bookingForExtension!!
         val days = extensionDaysText.toIntOrNull()
-        val validDays = days != null && days in 1..365
+        val validDays = days != null && days in 1..7
 
         AlertDialog(
             onDismissRequest = {
@@ -239,7 +239,7 @@ fun StudentBookingsScreen(
                         },
                         label = { Text("Additional days") },
                         supportingText = {
-                            Text("Enter between 1 and 365 days.")
+                            Text("Enter between 1 and 7 days.")
                         },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number
@@ -327,6 +327,11 @@ fun StudentBookingsScreen(
                 Text(
                     text = "Your booking requests and their latest status",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Your latest confirmed stay appears first. Earlier, cancelled and completed bookings remain here as history.",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 

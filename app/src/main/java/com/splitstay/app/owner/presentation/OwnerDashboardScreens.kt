@@ -72,6 +72,8 @@ fun OwnerDashboardScreen(
     occupiedBedCount: Int = 0,
     availableBedCount: Int = 0,
     newRequestCount: Int = 0,
+    newInquiryCount: Int = 0,
+    pendingMoveOutCount: Int = 0,
     totalEarnings: Double = 0.0,
     isLoading: Boolean = false,
     errorMessage: String? = null,
@@ -215,9 +217,28 @@ fun OwnerDashboardScreen(
                                     onPropertiesClick
                                 )
                                 OwnerStatCard(
-                                    "Total new requests",
+                                    "Pending booking approvals",
                                     newRequestCount.toString(),
                                     Icons.Default.Bookmark,
+                                    Modifier.weight(1f),
+                                    onBookingsClick
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OwnerStatCard(
+                                    "New bed inquiries",
+                                    newInquiryCount.toString(),
+                                    Icons.Default.MarkEmailUnread,
+                                    Modifier.weight(1f),
+                                    onBookingsClick
+                                )
+                                OwnerStatCard(
+                                    "Pending move-out requests",
+                                    pendingMoveOutCount.toString(),
+                                    Icons.Default.EventBusy,
                                     Modifier.weight(1f),
                                     onBookingsClick
                                 )
@@ -276,7 +297,7 @@ fun OwnerMyPropertiesScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -399,8 +420,8 @@ fun OwnerMyPropertiesScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = 20.dp,
-                            end = 20.dp,
+                            start = 16.dp,
+                            end = 16.dp,
                             top = 4.dp,
                             bottom = 24.dp
                         ),
@@ -620,7 +641,7 @@ fun OwnerAddPropertyScreen(
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(20.dp),
+            contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -839,9 +860,14 @@ fun OwnerAddPropertyScreen(
                         monthlyRent = it
                         validationError = null
                     },
-                    label = "Monthly rent (₹)",
+                    label = "Starting monthly rent (₹)",
                     placeholder = "e.g. 6500",
                     keyboardType = KeyboardType.Decimal
+                )
+                Text(
+                    "This is the property starting rent. Set the exact monthly rent separately for each bed in Room & Bed Management.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SecondaryText
                 )
             }
 

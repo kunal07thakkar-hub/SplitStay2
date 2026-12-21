@@ -36,6 +36,7 @@ class RentViewModel(
     val uiState: StateFlow<RentUiState> = _uiState.asStateFlow()
 
     private var cyclesJob: Job? = null
+    private var observedCyclesOwnerRole: Boolean? = null
     private var attemptsJob: Job? = null
 
     private fun describeFirestoreFailure(
@@ -58,7 +59,9 @@ class RentViewModel(
     fun observeOwnerCycles() = observeCycles(isOwner = true)
 
     private fun observeCycles(isOwner: Boolean) {
+        if (cyclesJob?.isActive == true && observedCyclesOwnerRole == isOwner) return
         cyclesJob?.cancel()
+        observedCyclesOwnerRole = isOwner
         cyclesJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             try {

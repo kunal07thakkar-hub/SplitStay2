@@ -96,6 +96,7 @@ fun NavGraphBuilder.ownerNavGraph(
                 authViewModel.loadOwnerProfile()
                 propertyViewModel.observeProperties()
                 bookingViewModel.observeOwnerBookings()
+                bookingViewModel.observeOwnerBedInquiries()
                 rentViewModel.observeOwnerCycles()
             }
             LaunchedEffect(properties.map { it.id }) {
@@ -110,6 +111,12 @@ fun NavGraphBuilder.ownerNavGraph(
                 availableBedCount = bedCounts.available,
                 newRequestCount = bookingState.bookings.count {
                     it.status == "PENDING" && it.ownerDecisionStatus == "PENDING"
+                },
+                newInquiryCount = bookingState.ownerBedInquiries.count {
+                    it.status == "PENDING"
+                },
+                pendingMoveOutCount = bookingState.bookings.count {
+                    it.status == "APPROVED" && it.moveOutRequestStatus == "PENDING"
                 },
                 totalEarnings = rentState.cycles.sumOf {
                     it.amountPaid + it.tokenCreditApplied

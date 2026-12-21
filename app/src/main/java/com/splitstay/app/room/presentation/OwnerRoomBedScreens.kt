@@ -34,6 +34,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,13 @@ fun OwnerRoomBedManagementScreen(
     val error by roomBedViewModel.error.collectAsState()
     val message by roomBedViewModel.message.collectAsState()
     val bookingState by bookingViewModel.uiState.collectAsState()
+
+    LaunchedEffect(error, message) {
+        if (error != null || message != null) {
+            delay(3500)
+            roomBedViewModel.clearMessages()
+        }
+    }
 
     var showRoomDialog by remember { mutableStateOf(false) }
     var editingRoom by remember { mutableStateOf<Room?>(null) }
@@ -386,7 +394,7 @@ fun OwnerRoomBedManagementScreen(
                                                     },
                                                     enabled = !isSaving
                                                 ) {
-                                                    Text("Delete")
+                                                    Text("Delete", maxLines = 1, softWrap = false)
                                                 }
                                             }
                                         }
@@ -549,8 +557,11 @@ fun OwnerRoomBedManagementScreen(
                             style = MaterialTheme.typography.titleLarge
                         )
 
+                        val occupiedBeds = beds.count { it.status == BedStatus.OCCUPIED.name }
+                        val availableBeds = beds.count { it.status == BedStatus.AVAILABLE.name }
                         Text("${room.roomType} • ${room.floor}")
                         Text("Capacity: ${room.capacity} • Beds added: ${beds.size}")
+                        Text("Occupied: $occupiedBeds • Available: $availableBeds")
 
                         Button(
                             onClick = { showBedDialog = true },
@@ -1323,7 +1334,7 @@ private fun BedManagementCard(
                     onClick = onDelete,
                     enabled = status == BedStatus.AVAILABLE
                 ) {
-                    Text("Delete")
+                    Text("Delete", maxLines = 1, softWrap = false)
                 }
             }
         }

@@ -1516,8 +1516,8 @@
             bookingId: String,
             additionalDays: Int
         ) {
-            require(additionalDays in 1..365) {
-                "Choose an extension between 1 and 365 days."
+            require(additionalDays in 1..7) {
+                "Choose an extension between 1 and 7 days."
             }
 
             val studentUid = verifyStudent()

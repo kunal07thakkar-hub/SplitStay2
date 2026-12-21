@@ -50,6 +50,7 @@ fun StudentDashboardScreen(
     errorMessage: String? = null,
     onRetry: () -> Unit = {},
     onSearchClick: () -> Unit = {},
+    onCategoryClick: (String) -> Unit = {},
     onBookingsClick: () -> Unit = {},
     onInquiriesClick: () -> Unit = {},
     onRentClick: () -> Unit = {},
@@ -144,10 +145,10 @@ fun StudentDashboardScreen(
                 Text("Explore by category", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = StudentText)
                 Spacer(modifier = Modifier.height(14.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item { CategoryCard("Boys PG", Icons.Default.Male, ArcticBlue, onSearchClick) }
-                    item { CategoryCard("Girls PG", Icons.Default.Female, Lavender, onSearchClick) }
-                    item { CategoryCard("Hostels", Icons.Default.Apartment, CoolMint, onSearchClick) }
-                    item { CategoryCard("Shared Rooms", Icons.Default.Bed, SkyBlue, onSearchClick) }
+                    item { CategoryCard("Boys PG", Icons.Default.Male, ArcticBlue) { onCategoryClick("Boys PG") } }
+                    item { CategoryCard("Girls PG", Icons.Default.Female, Lavender) { onCategoryClick("Girls PG") } }
+                    item { CategoryCard("Hostels", Icons.Default.Apartment, CoolMint) { onCategoryClick("Hostel") } }
+                    item { CategoryCard("Shared Rooms", Icons.Default.Bed, SkyBlue) { onCategoryClick("Co-living") } }
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 DashboardActionCard(
@@ -270,7 +271,7 @@ private fun DashboardPropertyCard(property: PropertyListing, onClick: () -> Unit
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("₹${property.monthlyRent.toInt()} / month", fontWeight = FontWeight.Bold, color = StudentBlue)
+                Text("Starting at ₹${property.monthlyRent.toInt()} / month", fontWeight = FontWeight.Bold, color = StudentBlue)
                 Text("View details  ›", color = StudentBlue, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }

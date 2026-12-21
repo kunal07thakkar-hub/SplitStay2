@@ -68,12 +68,13 @@ fun StudentExploreScreen(
     errorMessage: String?,
     onRetry: () -> Unit,
     onBack: () -> Unit,
-    onPropertyClick: (String) -> Unit
+    onPropertyClick: (String) -> Unit,
+    initialCategory: String = "All"
 ) {
     val locale = LocalConfiguration.current.locales[0]
     var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("All") }
-    var selectedGender by remember { mutableStateOf("Any") }
+    var selectedCategory by remember(initialCategory) { mutableStateOf(if (initialCategory == "Boys PG" || initialCategory == "Girls PG") "All" else initialCategory) }
+    var selectedGender by remember(initialCategory) { mutableStateOf(when (initialCategory) { "Boys PG" -> "Boys"; "Girls PG" -> "Girls"; else -> "Any" }) }
     var selectedLocality by remember { mutableStateOf("Any area") }
     var maxRent by remember { mutableFloatStateOf(30000f) }
     var showMap by remember { mutableStateOf(false) }

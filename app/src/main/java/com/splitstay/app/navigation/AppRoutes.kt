@@ -16,7 +16,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object NotificationCenter
 @Serializable data object StudentBookings
 @Serializable data object StudentBedInquiries
-@Serializable data object StudentExplore
+@Serializable data class StudentExplore(val category: String = "All")
 @Serializable data object StudentRentManagement
 @Serializable data class StudentPropertyDetails(val propertyId: String)
 @Serializable data class StudentRooms(val propertyId: String)

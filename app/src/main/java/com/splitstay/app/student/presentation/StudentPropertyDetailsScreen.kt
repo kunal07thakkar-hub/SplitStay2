@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -145,8 +146,13 @@ fun StudentPropertyDetailsScreen(
                                 )
 
                                 Text(
-                                    text = "Monthly rent",
+                                    text = "Starting monthly rent",
                                     style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    "The exact monthly rent is shown on each bed and may vary by room or bed type.",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
@@ -231,7 +237,11 @@ fun StudentPropertyDetailsScreen(
                                         val mapUri = Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(mapQuery)}")
                                         context.startActivity(Intent(Intent.ACTION_VIEW, mapUri))
                                     },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = androidx.compose.ui.graphics.Color(0xFFE0F2FE),
+                                        contentColor = androidx.compose.ui.graphics.Color(0xFF1E40AF)
+                                    )
                                 ) {
                                     Text("Open location in Maps")
                                 }
@@ -261,6 +271,21 @@ fun StudentPropertyDetailsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             } else {
+                                val sharingSummary = rooms.groupingBy { it.capacity }.eachCount().toSortedMap()
+                                if (sharingSummary.isNotEmpty()) {
+                                    Text(
+                                        "Sharing options",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    sharingSummary.forEach { (capacity, roomCount) ->
+                                        Text(
+                                            "$capacity-sharing • $roomCount rooms",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                                 rooms.forEach { room ->
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
@@ -304,7 +329,11 @@ fun StudentPropertyDetailsScreen(
 
                         OutlinedButton(
                             onClick = onViewRooms,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = androidx.compose.ui.graphics.Color(0xFFDCFCE7),
+                                contentColor = androidx.compose.ui.graphics.Color(0xFF166534)
+                            )
                         ) {
                             Text("Browse rooms and available beds")
                         }
