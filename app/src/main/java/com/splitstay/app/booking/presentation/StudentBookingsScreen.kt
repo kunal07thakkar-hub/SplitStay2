@@ -473,7 +473,7 @@ private fun StudentBookingCard(
     var proofUrlText by remember(booking.id) { mutableStateOf("") }
 
     val statusColor = when (booking.status) {
-        "APPROVED" -> MaterialTheme.colorScheme.primary
+        "APPROVED" -> MaterialTheme.colorScheme.secondaryContainer
         "REJECTED" -> MaterialTheme.colorScheme.error
         "CANCELLED" -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> MaterialTheme.colorScheme.tertiary

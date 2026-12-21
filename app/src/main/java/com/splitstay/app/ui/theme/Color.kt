@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 // SplitStay's approved five-colour accent palette.
 val ArcticBlue = Color(0xFFDCEEFF)
 val SkyBlue = Color(0xFF87CEFA)
-val Lavender = Color(0xFFE6DEFF)
+val Lavender = Color(0xFFD1C2FF)
 val Periwinkle = Color(0xFFAEBBFA)
 val CoolMint = Color(0xFFCDEFE8)
 
