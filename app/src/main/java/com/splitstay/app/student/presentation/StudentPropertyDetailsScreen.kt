@@ -239,8 +239,8 @@ fun StudentPropertyDetailsScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = androidx.compose.ui.graphics.Color(0xFFE5F0FA),
-                                        contentColor = androidx.compose.ui.graphics.Color(0xFF203B60)
+                                        containerColor = androidx.compose.ui.graphics.Color(0xFFE0F2FE),
+                                        contentColor = androidx.compose.ui.graphics.Color(0xFF1E40AF)
                                     )
                                 ) {
                                     Text("Open location in Maps")
@@ -331,8 +331,8 @@ fun StudentPropertyDetailsScreen(
                             onClick = onViewRooms,
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = androidx.compose.ui.graphics.Color(0xFFE3F3EE),
-                                contentColor = androidx.compose.ui.graphics.Color(0xFF28785F)
+                                containerColor = androidx.compose.ui.graphics.Color(0xFFDCFCE7),
+                                contentColor = androidx.compose.ui.graphics.Color(0xFF166534)
                             )
                         ) {
                             Text("Browse rooms and available beds")

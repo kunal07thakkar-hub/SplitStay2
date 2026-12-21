@@ -3,31 +3,29 @@ package com.splitstay.app.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 
 private val SplitStayLightColorScheme = lightColorScheme(
-    // Deep navy anchors the interface; richer accents are balanced by pale
-    // tinted containers so cards and content remain calm and readable.
-    primary = DeepNavyBlue,
+    // Use a dark neutral for readable actions; the five approved colours remain
+    // the accent surfaces and supporting visual language.
+    primary = BrandIndigoDark,
     onPrimary = CardWhite,
-    primaryContainer = LightBlueSurface,
-    onPrimaryContainer = DeepNavyBlue,
-    secondary = RefinedSkyBlue,
-    onSecondary = DeepNavyBlue,
-    secondaryContainer = MintSurface,
+    primaryContainer = ArcticBlue,
+    onPrimaryContainer = BrandIndigoDark,
+    secondary = SkyBlue,
+    onSecondary = BrandIndigoDark,
+    secondaryContainer = CoolMint,
     onSecondaryContainer = SlateText,
-    tertiary = ElegantLavender,
-    onTertiary = DeepNavyBlue,
-    tertiaryContainer = LavenderSurface,
-    onTertiaryContainer = DeepNavyBlue,
+    tertiary = Lavender,
+    onTertiary = BrandIndigoDark,
+    tertiaryContainer = Periwinkle,
+    onTertiaryContainer = BrandIndigoDark,
     background = AppBackground,
     onBackground = SlateText,
     surface = CardWhite,
     onSurface = SlateText,
-    surfaceVariant = LightBlueSurface,
+    surfaceVariant = ArcticBlue,
     onSurfaceVariant = SecondaryText,
-    outline = Color(0xFFD2DCE8),
-    outlineVariant = Color(0xFFE2E8F0)
+    outline = androidx.compose.ui.graphics.Color(0xFFD7E1EF)
 )
 
 @Composable

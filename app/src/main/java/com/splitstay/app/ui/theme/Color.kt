@@ -2,48 +2,33 @@ package com.splitstay.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// SplitStay Premium & Elegant palette.
-// The five original colour families are retained with richer, more defined shades.
-val PremiumLightBlue = Color(0xFFC5DDF5)
-val RefinedSkyBlue = Color(0xFF528FCB)
-val RichMintGreen = Color(0xFF48AD91)
-val ElegantLavender = Color(0xFF967BCB)
-val DeepNavyBlue = Color(0xFF203B60)
+// SplitStay's approved five-colour accent palette.
+val ArcticBlue = Color(0xFFDCEEFF)
+val SkyBlue = Color(0xFF87CEFA)
+val Lavender = Color(0xFFE6DEFF)
+val Periwinkle = Color(0xFFAEBBFA)
+val CoolMint = Color(0xFFCDEFE8)
 
-// Brand aliases retained so existing screens receive the new palette without
-// changing their layouts or behaviour.
-val ArcticBlue = PremiumLightBlue
-val SkyBlue = RefinedSkyBlue
-val Lavender = ElegantLavender
-val Periwinkle = Color(0xFF788DB8)
-val CoolMint = RichMintGreen
-
-val BrandIndigo = DeepNavyBlue
-val BrandIndigoDark = DeepNavyBlue
-val WarmWhite = Color(0xFFFBFCFE)
-val MistBlue = Color(0xFFEAF2FA)
+// Neutral and semantic colours are supporting colours, not additional theme options.
+val BrandIndigo = Periwinkle
+val BrandIndigoDark = Color(0xFF34405B)
+val WarmWhite = Color(0xFFF8FBFF)
+val MistBlue = ArcticBlue
 val MutedGreen = Color(0xFF28785F)
-val SoftAmber = Color(0xFF94631F)
+val SoftAmber = Color(0xFF9A6A25)
 
-val IceBlue = PremiumLightBlue
-val SoftBlue = RefinedSkyBlue
-val SoftLavender = ElegantLavender
-val MintGreen = RichMintGreen
+val IceBlue = ArcticBlue
+val SoftBlue = SkyBlue
+val SoftLavender = Lavender
+val MintGreen = CoolMint
 val SoftCoral = Color(0xFFFFE8E8)
 
-// Supporting pale surfaces keep stronger brand colours from overwhelming
-// content-heavy screens and preserve comfortable text contrast.
-val LightBlueSurface = Color(0xFFEAF2FA)
-val SkyBlueSurface = Color(0xFFE5F0FA)
-val MintSurface = Color(0xFFE3F3EE)
-val LavenderSurface = Color(0xFFF0EBF8)
-
-val SlateText = Color(0xFF26364A)
-val SecondaryText = Color(0xFF63748A)
-val AppBackground = Color(0xFFF6F8FC)
+val SlateText = Color(0xFF28334A)
+val SecondaryText = Color(0xFF66738B)
+val AppBackground = Color(0xFFF5F9FF)
 val CardWhite = Color(0xFFFFFFFF)
 
 val BedAvailable = Color(0xFF28785F)
-val BedNotice = Color(0xFF94631F)
-val BedLocked = Color(0xFFA95D2B)
-val BedOccupied = Color(0xFF7C8798)
+val BedNotice = Color(0xFF9A6A25)
+val BedLocked = Color(0xFFBD7136)
+val BedOccupied = Color(0xFF8990A2)
