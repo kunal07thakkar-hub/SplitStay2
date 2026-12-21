@@ -143,7 +143,7 @@ async function seedScenario({
         await setDoc(doc(db, bedPath), {
             ownerUid: OWNER_ID,
             status: bedStatus,
-            activeBookingId: BOOKING_ID,
+            ...(bedStatus === "AVAILABLE" ? {} : { activeBookingId: BOOKING_ID }),
             ...(bedStatus === "LOCKED"
                 ? { lockedByStudentId: STUDENT_ID }
                 : {}),
@@ -294,6 +294,8 @@ async function ownerVerifiesTokenPayment() {
 
     batch.update(doc(db, bedPath), {
         status: "OCCUPIED",
+        activeBookingId: BOOKING_ID,
+        lockedByStudentId: STUDENT_ID,
         updatedAt: serverTimestamp()
     });
 
@@ -635,17 +637,15 @@ describe("SplitStay booking creation date security", () => {
             createdAt: now,
             updatedAt: now
         });
-        batch.update(doc(db, bedPath), {
-            status: "LOCKED",
-            activeBookingId: BOOKING_ID,
-            lockedByStudentId: STUDENT_ID,
-            updatedAt: now
-        });
         await batch.commit();
     }
 
-    it("allows a booking with a future move-in timestamp", async () => {
+    it("allows a booking with a future move-in timestamp without locking the bed", async () => {
         await assertSucceeds(createBooking(futureDate()));
+        const db = studentContext().firestore();
+        const bed = await getDoc(doc(db, bedPath));
+        assert.equal(bed.data().status, "AVAILABLE");
+        assert.equal("activeBookingId" in bed.data(), false);
     });
 
 });
@@ -2029,13 +2029,86 @@ describe("SplitStay two-step booking cancellation security", () => {
         }));
     });
 
-    it("allows the owner to verify a submitted token payment", async () => {
+    it("allows the owner to verify a submitted token payment and claim an available bed", async () => {
         await seedScenario({
             attemptStatus: "SUBMITTED",
-            tokenPaymentStatus: "PENDING"
+            tokenPaymentStatus: "PENDING",
+            bedStatus: "AVAILABLE"
         });
 
         await assertSucceeds(ownerVerifiesTokenPayment());
+    });
+
+    it("rejects competing pending requests when one student's token is verified", async () => {
+        await seedScenario({
+            attemptStatus: "SUBMITTED",
+            tokenPaymentStatus: "PENDING",
+            bedStatus: "AVAILABLE"
+        });
+
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await setDoc(doc(context.firestore(), "bookings/booking-2"), {
+                studentId: OTHER_STUDENT_ID,
+                ownerId: OWNER_ID,
+                propertyId: PROPERTY_ID,
+                roomId: ROOM_ID,
+                bedId: BED_ID,
+                status: "PENDING",
+                ownerDecisionStatus: "APPROVED",
+                tokenPaymentStatus: "PENDING",
+                tokenPaymentDeadline: futureDate(1),
+                tokenPaymentRetryDeadline: null,
+                tokenPaymentRetryCount: 0,
+                tokenPaymentAttemptStatus: "NONE",
+                tokenPaidAt: null,
+                lastPaymentAttemptId: "",
+                updatedAt: Timestamp.now()
+            });
+        });
+
+        const db = ownerContext().firestore();
+        const batch = writeBatch(db);
+        batch.update(doc(db, bookingPath), {
+            status: "APPROVED",
+            tokenPaymentStatus: "VERIFIED",
+            tokenPaymentAttemptStatus: "VERIFIED",
+            tokenPaymentRetryDeadline: null,
+            tokenPaidAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+        });
+        batch.update(doc(db, attemptPath), {
+            status: "VERIFIED",
+            verifiedAt: serverTimestamp(),
+            verifiedBy: OWNER_ID,
+            rejectionReason: null
+        });
+        batch.update(doc(db, bedPath), {
+            status: "OCCUPIED",
+            activeBookingId: BOOKING_ID,
+            lockedByStudentId: STUDENT_ID,
+            updatedAt: serverTimestamp()
+        });
+        batch.update(doc(db, "bookings/booking-2"), {
+            status: "REJECTED",
+            ownerDecisionStatus: "REJECTED",
+            tokenPaymentStatus: "EXPIRED",
+            tokenPaymentAttemptStatus: "REJECTED",
+            tokenPaymentDeadline: null,
+            tokenPaymentRetryDeadline: null,
+            rejectedByBookingId: BOOKING_ID,
+            updatedAt: serverTimestamp()
+        });
+
+        await assertSucceeds(batch.commit());
+
+        let losingBooking;
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            losingBooking = (await getDoc(
+                doc(context.firestore(), "bookings/booking-2")
+            )).data();
+        });
+        assert.equal(losingBooking.status, "REJECTED");
+        assert.equal(losingBooking.tokenPaymentStatus, "EXPIRED");
     });
 
     it("allows users to register only their own Android FCM device token", async () => {
@@ -2064,12 +2137,16 @@ describe("SplitStay two-step booking cancellation security", () => {
         }));
     });
 
-    it("allows the owner to reject a submitted token payment", async () => {
+    it("allows the owner to reject a submitted token payment without reserving the bed", async () => {
         await seedScenario({
             attemptStatus: "SUBMITTED",
-            tokenPaymentStatus: "PENDING"
+            tokenPaymentStatus: "PENDING",
+            bedStatus: "AVAILABLE"
         });
 
         await assertSucceeds(ownerRejectsTokenPayment());
+        const { bed } = await readBookingAndBed();
+        assert.equal(bed.status, "AVAILABLE");
+        assert.equal("activeBookingId" in bed, false);
     });
 });

@@ -36,6 +36,7 @@ fun NavGraphBuilder.ownerNavGraph(
     roomBedViewModel: RoomBedViewModel,
     bookingViewModel: BookingViewModel,
     rentViewModel: RentViewModel,
+    notificationViewModel: com.splitstay.app.notifications.NotificationViewModel,
     onLogout: () -> Unit,
     onContactAdmin: () -> Unit
 ) {
@@ -91,6 +92,7 @@ fun NavGraphBuilder.ownerNavGraph(
             val bookingState by bookingViewModel.uiState.collectAsState()
             val rentState by rentViewModel.uiState.collectAsState()
             val bedCounts by roomBedViewModel.ownerDashboardBedCounts.collectAsState()
+            val notifications by notificationViewModel.notifications.collectAsState()
 
             LaunchedEffect(Unit) {
                 authViewModel.loadOwnerProfile()
@@ -135,6 +137,8 @@ fun NavGraphBuilder.ownerNavGraph(
                 onBedsClick = { navController.navigate(OwnerRoomBedManagement) },
                 onEarningsClick = { navController.navigate(OwnerRentManagement) },
                 onProfileClick = { navController.navigate(OwnerProfile) },
+                unreadNotificationCount = notifications.count { !it.read },
+                onNotificationsClick = { navController.navigate(NotificationCenter) },
                 onBackClick = { requestDashboardExit?.invoke() },
             )
         }

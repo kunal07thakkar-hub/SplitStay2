@@ -68,12 +68,6 @@ fun StudentRentManagementScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     var expandedKey by remember { mutableStateOf("") }
-    val currentBooking = bookings.filter {
-        it.status == "APPROVED" ||
-                (it.status == "PENDING" &&
-                        it.ownerDecisionStatus == "APPROVED" &&
-                        it.tokenPaymentStatus == "VERIFIED")
-    }.maxByOrNull { it.createdAt?.toDate()?.time ?: 0L }
 
     LaunchedEffect(Unit) {
         viewModel.observeStudentCycles()
@@ -84,22 +78,15 @@ fun StudentRentManagementScreen(
             TopAppBar(
                 title = { Text("My Rent") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {}
+                    TextButton(onClick = onBack) { Text("Back") }
+                }
             )
         }
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = state.isLoading,
-            onRefresh = { viewModel.observeStudentCycles() },
-            modifier = Modifier.fillMaxSize().padding(padding)
-        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
             state.error?.let {
@@ -109,26 +96,8 @@ fun StudentRentManagementScreen(
                 Text(it, color = MaterialTheme.colorScheme.primary)
             }
 
-            currentBooking?.let { booking ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Your current stay", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(booking.propertyName, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Room ${booking.roomNumber.ifBlank { "—" }} • Bed ${booking.bedNumber.ifBlank { "—" }}",
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Text("Move-in: ${booking.moveInDate.takeIf { it.isNotBlank() }?.let(::displayDate) ?: "Date not available"}", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-
             Text(
-                "Your booking token is adjusted against rent. Any unused amount carries forward to the next rent cycle during your stay.",
+                "Your booking token is non-refundable and is adjusted against rent. If it exceeds the first month’s prorated rent, the unused amount carries forward to the next month during your stay.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
@@ -154,7 +123,7 @@ fun StudentRentManagementScreen(
                 )
 
                 LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -184,7 +153,6 @@ fun StudentRentManagementScreen(
                     }
                 }
             }
-        }
         }
     }
 }
@@ -329,10 +297,7 @@ fun OwnerRentManagementScreen(
     var expandedKey by remember { mutableStateOf("") }
     var selectedView by remember(initialView) { mutableStateOf(initialView) }
     val currentResidents = bookings.filter { booking ->
-        booking.status == "APPROVED" &&
-                booking.actualVacatedDate.isBlank() &&
-                (runCatching { LocalDate.parse(booking.moveInDate) }.getOrNull()
-                    ?.let { !it.isAfter(LocalDate.now()) } ?: true)
+        booking.status == "APPROVED" && booking.actualVacatedDate.isBlank()
     }.sortedBy { it.studentName.lowercase() }
     val formerResidents = bookings.filter {
         it.status == "COMPLETED" || it.actualVacatedDate.isNotBlank()
@@ -355,11 +320,8 @@ fun OwnerRentManagementScreen(
             TopAppBar(
                 title = { Text("Earnings & Rent") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {}
+                    TextButton(onClick = onBack) { Text("Back") }
+                }
             )
         }
     ) { padding ->

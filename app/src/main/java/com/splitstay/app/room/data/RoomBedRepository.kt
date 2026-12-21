@@ -28,12 +28,10 @@ class RoomBedRepository(
         propertyIds.distinct().forEach { propertyId ->
             val ownerUid = verifyOwner(propertyId)
             val rooms = roomsCollection(propertyId)
-                .whereEqualTo("ownerUid", ownerUid)
                 .get()
                 .await()
             rooms.documents.forEach { room ->
                 val beds = bedsCollection(propertyId, room.id)
-                    .whereEqualTo("ownerUid", ownerUid)
                     .get()
                     .await()
                 beds.documents.forEach { bed ->

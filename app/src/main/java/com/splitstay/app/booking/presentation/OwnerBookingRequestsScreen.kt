@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.splitstay.app.booking.data.BedInquiry
@@ -145,8 +146,7 @@ fun OwnerBookingRequestsScreen(
                     ) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
-                },
-                actions = {}
+                }
             )
         }
     ) { paddingValues ->
@@ -988,12 +988,10 @@ private fun OwnerBookingCard(
                 Text(
                     text = booking.status,
                     color = when (booking.status) {
-                        BookingStatus.APPROVED.name ->
-                            MaterialTheme.colorScheme.primary
-                        BookingStatus.REJECTED.name ->
-                            MaterialTheme.colorScheme.error
-                        else ->
-                            MaterialTheme.colorScheme.tertiary
+                        BookingStatus.APPROVED.name -> Color(0xFFE53935)
+                        BookingStatus.CANCELLED.name -> Color(0xFF8E44AD)
+                        BookingStatus.REJECTED.name -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.tertiary
                     },
                     fontWeight = FontWeight.Bold
                 )

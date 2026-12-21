@@ -34,6 +34,7 @@ fun NavGraphBuilder.studentNavGraph(
     roomBedViewModel: RoomBedViewModel,
     bookingViewModel: BookingViewModel,
     rentViewModel: RentViewModel,
+    notificationViewModel: com.splitstay.app.notifications.NotificationViewModel,
     onLogout: () -> Unit,
     onContactAdmin: () -> Unit
 ) {
@@ -77,6 +78,7 @@ fun NavGraphBuilder.studentNavGraph(
             val bookingState by bookingViewModel.uiState.collectAsState()
             val isPropertiesLoading by propertyViewModel.isStudentLoading.collectAsState()
             val propertyError by propertyViewModel.studentErrorMessage.collectAsState()
+            val notifications by notificationViewModel.notifications.collectAsState()
 
             LaunchedEffect(Unit) {
                 authViewModel.loadStudentProfile()
@@ -102,6 +104,8 @@ fun NavGraphBuilder.studentNavGraph(
                 onInquiriesClick = { navController.navigate(StudentBedInquiries) },
                 onRentClick = { navController.navigate(StudentRentManagement) },
                 onProfileClick = { navController.navigate(StudentProfile) },
+                unreadNotificationCount = notifications.count { !it.read },
+                onNotificationsClick = { navController.navigate(NotificationCenter) },
                 onBackClick = { requestDashboardExit?.invoke() },
             )
         }
@@ -218,6 +222,7 @@ fun NavGraphBuilder.studentNavGraph(
                 roomId = route.roomId,
                 roomNumber = selectedRoom?.roomNumber ?: "Selected room",
                 beds = beds,
+                bookings = bookingState.bookings,
                 isLoading = isLoading,
                 errorMessage = errorMessage,
                 onRetry = { roomBedViewModel.retryStudentBeds(route.propertyId, route.roomId) },

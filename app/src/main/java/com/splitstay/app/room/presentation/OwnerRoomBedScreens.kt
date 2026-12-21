@@ -3,6 +3,8 @@ package com.splitstay.app.room.presentation
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,7 +42,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.splitstay.app.booking.data.BedInquiry
 import com.splitstay.app.booking.data.BedInquiryStatus
@@ -1300,13 +1304,24 @@ private fun BedManagementCard(
                 Text("Expected availability: ${displayDate(bed.expectedAvailableDate)}")
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onOpen) {
-                    Text("Open bed")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onOpen,
+                    modifier = Modifier.weight(0.9f).height(40.dp),
+                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                ) {
+                    Text("Open", fontSize = 11.sp, maxLines = 1)
                 }
 
+                Box(modifier = Modifier.weight(1.35f)) {
                 OutlinedButton(
                     onClick = { menuExpanded = true },
+                    modifier = Modifier.fillMaxWidth().height(40.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                     enabled = status == BedStatus.AVAILABLE ||
                             status == BedStatus.NOTICE
                 ) {
@@ -1330,11 +1345,14 @@ private fun BedManagementCard(
                     }
                 }
 
+                }
                 TextButton(
                     onClick = onDelete,
+                    modifier = Modifier.weight(0.75f).height(40.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
                     enabled = status == BedStatus.AVAILABLE
                 ) {
-                    Text("Delete", maxLines = 1, softWrap = false)
+                    Text("Delete", fontSize = 11.sp, maxLines = 1, softWrap = false)
                 }
             }
         }

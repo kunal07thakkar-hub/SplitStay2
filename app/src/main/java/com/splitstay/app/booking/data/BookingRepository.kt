@@ -631,17 +631,6 @@
                         "updatedAt" to now
                     )
                 )
-
-                transaction.update(
-                    bedRef,
-                    mapOf(
-                        "status" to "LOCKED",
-                        "activeBookingId" to bookingRef.id,
-                        "lockedByStudentId" to studentUid,
-                        "updatedAt" to now
-                    )
-                )
-
                 bookingRef.id
             }.await()
         }
@@ -666,23 +655,6 @@
                         "This booking is no longer awaiting your decision."
                     )
                 }
-
-                val bedRef = bedReference(
-                    booking.getString("propertyId").orEmpty(),
-                    booking.getString("roomId").orEmpty(),
-                    booking.getString("bedId").orEmpty()
-                )
-                val bed = transaction.get(bedRef)
-
-                if (!bed.exists() ||
-                    bed.getString("status") != "LOCKED" ||
-                    bed.getString("activeBookingId") != bookingId
-                ) {
-                    throw IllegalStateException(
-                        "The bed lock does not match this booking."
-                    )
-                }
-
                 val now = Timestamp.now()
                 val deadline = addHours(now, PAYMENT_WINDOW_HOURS)
 
@@ -724,23 +696,6 @@
                         "This booking is no longer awaiting your decision."
                     )
                 }
-
-                val bedRef = bedReference(
-                    booking.getString("propertyId").orEmpty(),
-                    booking.getString("roomId").orEmpty(),
-                    booking.getString("bedId").orEmpty()
-                )
-                val bed = transaction.get(bedRef)
-
-                if (!bed.exists() ||
-                    bed.getString("status") != "LOCKED" ||
-                    bed.getString("activeBookingId") != bookingId
-                ) {
-                    throw IllegalStateException(
-                        "The bed lock does not match this booking."
-                    )
-                }
-
                 val now = Timestamp.now()
 
                 transaction.update(
@@ -751,19 +706,6 @@
                         "updatedAt" to now
                     )
                 )
-
-                transaction.update(
-                    bedRef,
-                    mapOf(
-                        "status" to "AVAILABLE",
-                        "activeBookingId" to FieldValue.delete(),
-                        "lockedByStudentId" to FieldValue.delete(),
-                        "expectedAvailableDate" to "",
-                        "expectedAvailableAt" to null,
-                        "updatedAt" to now
-                    )
-                )
-
                 true
             }.await()
         }
@@ -1102,11 +1044,11 @@
                 val bed = transaction.get(bedRef)
 
                 if (!bed.exists() ||
-                    bed.getString("status") != "LOCKED" ||
-                    bed.getString("activeBookingId") != bookingId
+                    bed.getString("status") != "AVAILABLE" ||
+                    bed.contains("activeBookingId")
                 ) {
                     throw IllegalStateException(
-                        "The bed is no longer locked for this booking."
+                        "Another student's token payment has already secured this bed."
                     )
                 }
 
@@ -1138,12 +1080,53 @@
                     bedRef,
                     mapOf(
                         "status" to "OCCUPIED",
+                        "activeBookingId" to bookingId,
+                        "lockedByStudentId" to booking.getString("studentId").orEmpty(),
                         "updatedAt" to now
                     )
                 )
 
                 true
             }.await()
+
+            // The bed claim above is the serialization point: only one payment
+            // verification can change AVAILABLE to OCCUPIED. Reject the other
+            // requests immediately after that successful atomic claim.
+            val winningBooking = bookingRef.get().await()
+            val winningPropertyId = winningBooking.getString("propertyId").orEmpty()
+            val winningRoomId = winningBooking.getString("roomId").orEmpty()
+            val winningBedId = winningBooking.getString("bedId").orEmpty()
+            val competingBookings = firestore.collection("bookings")
+                .whereEqualTo("ownerId", ownerUid)
+                .whereEqualTo("propertyId", winningPropertyId)
+                .whereEqualTo("roomId", winningRoomId)
+                .whereEqualTo("bedId", winningBedId)
+                .whereEqualTo("status", BookingStatus.PENDING.name)
+                .get()
+                .await()
+
+            val batch = firestore.batch()
+            val now = Timestamp.now()
+            competingBookings.documents
+                .filter { it.id != bookingId }
+                .forEach { competing ->
+                    batch.update(
+                        competing.reference,
+                        mapOf(
+                            "status" to BookingStatus.REJECTED.name,
+                            "ownerDecisionStatus" to "REJECTED",
+                            "tokenPaymentStatus" to "EXPIRED",
+                            "tokenPaymentAttemptStatus" to "REJECTED",
+                            "tokenPaymentDeadline" to null,
+                            "tokenPaymentRetryDeadline" to null,
+                            "rejectedByBookingId" to bookingId,
+                            "updatedAt" to now
+                        )
+                    )
+                }
+            if (competingBookings.documents.any { it.id != bookingId }) {
+                batch.commit().await()
+            }
         }
 
         // ---------------------------------------------------------
@@ -1218,31 +1201,6 @@
 
                 val finalRejection = retryCount >= MAX_PAYMENT_RETRIES
 
-                // Read the bed before any transaction writes.
-                // It is needed only when the final retry is rejected.
-                val bedRef = if (finalRejection) {
-                    bedReference(
-                        booking.getString("propertyId").orEmpty(),
-                        booking.getString("roomId").orEmpty(),
-                        booking.getString("bedId").orEmpty()
-                    )
-                } else {
-                    null
-                }
-
-                val bed = bedRef?.let { transaction.get(it) }
-
-                if (finalRejection &&
-                    (bed == null ||
-                            !bed.exists() ||
-                            bed.getString("status") != "LOCKED" ||
-                            bed.getString("activeBookingId") != bookingId)
-                ) {
-                    throw IllegalStateException(
-                        "The bed is no longer locked for this booking. Please review it manually."
-                    )
-                }
-
                 val now = Timestamp.now()
 
                 val retryDeadline = if (finalRejection) {
@@ -1278,21 +1236,6 @@
                 }
 
                 transaction.update(bookingRef, bookingUpdates)
-
-                if (finalRejection && bedRef != null) {
-                    transaction.update(
-                        bedRef,
-                        mapOf(
-                            "status" to "AVAILABLE",
-                            "activeBookingId" to FieldValue.delete(),
-                            "lockedByStudentId" to FieldValue.delete(),
-                            "expectedAvailableDate" to "",
-                            "expectedAvailableAt" to null,
-                            "updatedAt" to now
-                        )
-                    )
-                }
-
                 true
             }.await()
         }

@@ -155,6 +155,10 @@ fun AppNavigation(internetAvailable: Boolean, notificationRoute: String? = null)
 
     val firestore = FirebaseFirestore.getInstance()
     val firebaseAuth = FirebaseAuth.getInstance()
+    val notificationRepository = NotificationRepository(firestore, firebaseAuth)
+    val notificationViewModel: NotificationViewModel = viewModel(
+        factory = NotificationViewModelFactory(notificationRepository)
+    )
     var signedInUid by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(firebaseAuth.currentUser?.uid)
     }
@@ -167,15 +171,11 @@ fun AppNavigation(internetAvailable: Boolean, notificationRoute: String? = null)
     }
     androidx.compose.runtime.LaunchedEffect(signedInUid) {
         if (signedInUid != null) {
+            notificationViewModel.observe()
             FirebaseMessaging.getInstance().token
                 .addOnSuccessListener(FcmTokenRegistrar::register)
         }
     }
-
-    val notificationRepository = NotificationRepository(firestore, firebaseAuth)
-    val notificationViewModel: NotificationViewModel = viewModel(
-        factory = NotificationViewModelFactory(notificationRepository)
-    )
 
     val propertyRepository = PropertyRepository(
         firestore = firestore,
@@ -395,6 +395,7 @@ fun AppNavigation(internetAvailable: Boolean, notificationRoute: String? = null)
             roomBedViewModel = roomBedViewModel,
             bookingViewModel = bookingViewModel,
             rentViewModel = rentViewModel,
+            notificationViewModel = notificationViewModel,
             onLogout = logoutAction,
             onContactAdmin = contactAdminAction
         )
@@ -406,6 +407,7 @@ fun AppNavigation(internetAvailable: Boolean, notificationRoute: String? = null)
             roomBedViewModel = roomBedViewModel,
             bookingViewModel = bookingViewModel,
             rentViewModel = rentViewModel,
+            notificationViewModel = notificationViewModel,
             onLogout = logoutAction,
             onContactAdmin = contactAdminAction
         )

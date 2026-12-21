@@ -59,6 +59,7 @@ fun StudentBedsScreen(
     roomId: String,
     roomNumber: String,
     beds: List<Bed>,
+    bookings: List<com.splitstay.app.booking.data.Booking> = emptyList(),
     isLoading: Boolean,
     errorMessage: String?,
     onRetry: () -> Unit,
@@ -408,9 +409,16 @@ fun StudentBedsScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             items(items = beds, key = { it.id }) { bed ->
+                                val requestSent = bookings.any {
+                                    it.propertyId == propertyId &&
+                                            it.roomId == roomId &&
+                                            it.bedId == bed.id &&
+                                            it.status == "PENDING"
+                                }
                                 BedResultCard(
                                     bed = bed,
-                                    bookingEnabled = !isSubmittingBooking,
+                                    requestSent = requestSent,
+                                    bookingEnabled = !isSubmittingBooking && !requestSent,
                                     inquiryEnabled = !isSubmittingInquiry,
                                     onRequestBooking = {
                                         onClearBookingMessages()
@@ -444,6 +452,7 @@ fun StudentBedsScreen(
 @Composable
 private fun BedResultCard(
     bed: Bed,
+    requestSent: Boolean,
     bookingEnabled: Boolean,
     inquiryEnabled: Boolean,
     onRequestBooking: () -> Unit,
@@ -451,17 +460,19 @@ private fun BedResultCard(
 ) {
     val status = bed.status.uppercase(Locale.ROOT)
 
-    val (label, backgroundColor, contentColor) = when (status) {
-        BedStatus.AVAILABLE.name ->
+    val (label, backgroundColor, contentColor) = when {
+        status == BedStatus.AVAILABLE.name && requestSent ->
+            Triple("Request sent", Color(0xFFEDE9FE), Color(0xFF6D28D9))
+        status == BedStatus.AVAILABLE.name ->
             Triple("Available", Color(0xFFDCFCE7), Color(0xFF166534))
 
-        BedStatus.NOTICE.name ->
+        status == BedStatus.NOTICE.name ->
             Triple("Notice", Color(0xFFFEF3C7), Color(0xFF92400E))
 
-        BedStatus.LOCKED.name ->
+        status == BedStatus.LOCKED.name ->
             Triple("Locked", Color(0xFFFFEDD5), Color(0xFF9A3412))
 
-        BedStatus.OCCUPIED.name ->
+        status == BedStatus.OCCUPIED.name ->
             Triple("Occupied", Color(0xFFE2E8F0), Color(0xFF475569))
 
         else ->
@@ -523,17 +534,23 @@ private fun BedResultCard(
                 BedStatus.AVAILABLE.name -> {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "This bed is currently marked as available.",
+                        text = if (requestSent) {
+                            "Your request has been sent. The bed remains available while the owner reviews it."
+                        } else {
+                            "This bed is currently marked as available."
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(
-                        onClick = onRequestBooking,
-                        enabled = bookingEnabled,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Request Booking")
+                    if (!requestSent) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(
+                            onClick = onRequestBooking,
+                            enabled = bookingEnabled,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Request Booking")
+                        }
                     }
                 }
 

@@ -55,6 +55,8 @@ fun StudentDashboardScreen(
     onInquiriesClick: () -> Unit = {},
     onRentClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
+    unreadNotificationCount: Int = 0,
+    onNotificationsClick: () -> Unit = {},
     onBackClick: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -85,14 +87,21 @@ fun StudentDashboardScreen(
                             color = StudentText
                         )
                     }
-                    Surface(shape = CircleShape, color = ArcticBlue, modifier = Modifier.size(56.dp)) {
-                        IconButton(onClick = onProfileClick) {
-                            Icon(
-                                Icons.Default.Person,
-                                contentDescription = "Profile",
-                                tint = StudentBlue,
-                                modifier = Modifier.size(34.dp)
-                            )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box {
+                            Surface(shape = CircleShape, color = ArcticBlue, modifier = Modifier.size(48.dp)) {
+                                IconButton(onClick = onNotificationsClick) {
+                                    Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = StudentBlue, modifier = Modifier.size(26.dp))
+                                }
+                            }
+                            if (unreadNotificationCount > 0) {
+                                Box(modifier = Modifier.align(Alignment.TopEnd).size(11.dp).background(Color(0xFFE53935), CircleShape))
+                            }
+                        }
+                        Surface(shape = CircleShape, color = ArcticBlue, modifier = Modifier.size(56.dp)) {
+                            IconButton(onClick = onProfileClick) {
+                                Icon(Icons.Default.Person, contentDescription = "Profile", tint = StudentBlue, modifier = Modifier.size(34.dp))
+                            }
                         }
                     }
                 }

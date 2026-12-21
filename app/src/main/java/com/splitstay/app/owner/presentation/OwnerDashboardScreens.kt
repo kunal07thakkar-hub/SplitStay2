@@ -83,6 +83,8 @@ fun OwnerDashboardScreen(
     onBedsClick: () -> Unit = {},
     onEarningsClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
+    unreadNotificationCount: Int = 0,
+    onNotificationsClick: () -> Unit = {},
     onBackClick: () -> Unit = {}
 ) {
     PullToRefreshBox(
@@ -152,14 +154,21 @@ fun OwnerDashboardScreen(
                             )
                         }
 
-                        Surface(shape = CircleShape, color = ArcticBlue, modifier = Modifier.size(44.dp)) {
-                            IconButton(onClick = onProfileClick) {
-                                Icon(
-                                    Icons.Default.AccountCircle,
-                                    contentDescription = "Profile",
-                                    tint = OwnerBlue,
-                                    modifier = Modifier.size(28.dp)
-                                )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box {
+                                Surface(shape = CircleShape, color = ArcticBlue, modifier = Modifier.size(44.dp)) {
+                                    IconButton(onClick = onNotificationsClick) {
+                                        Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = OwnerBlue, modifier = Modifier.size(25.dp))
+                                    }
+                                }
+                                if (unreadNotificationCount > 0) {
+                                    Box(modifier = Modifier.align(Alignment.TopEnd).size(11.dp).background(Color(0xFFE53935), CircleShape))
+                                }
+                            }
+                            Surface(shape = CircleShape, color = ArcticBlue, modifier = Modifier.size(44.dp)) {
+                                IconButton(onClick = onProfileClick) {
+                                    Icon(Icons.Default.AccountCircle, contentDescription = "Profile", tint = OwnerBlue, modifier = Modifier.size(28.dp))
+                                }
                             }
                         }
                     }
@@ -194,14 +203,14 @@ fun OwnerDashboardScreen(
                                     "Total occupied beds",
                                     occupiedBedCount.toString(),
                                     Icons.Default.Bed,
-                                    Modifier.weight(1f),
+                                    Modifier.weight(1f).height(116.dp),
                                     onBedsClick
                                 )
                                 OwnerStatCard(
                                     "Available beds",
                                     availableBedCount.toString(),
                                     Icons.Default.BedroomParent,
-                                    Modifier.weight(1f),
+                                    Modifier.weight(1f).height(116.dp),
                                     onBedsClick
                                 )
                             }
@@ -213,14 +222,14 @@ fun OwnerDashboardScreen(
                                     "Total properties",
                                     propertyCount.toString(),
                                     Icons.Default.Apartment,
-                                    Modifier.weight(1f),
+                                    Modifier.weight(1f).height(116.dp),
                                     onPropertiesClick
                                 )
                                 OwnerStatCard(
                                     "Pending booking approvals",
                                     newRequestCount.toString(),
                                     Icons.Default.Bookmark,
-                                    Modifier.weight(1f),
+                                    Modifier.weight(1f).height(116.dp),
                                     onBookingsClick
                                 )
                             }
@@ -232,14 +241,14 @@ fun OwnerDashboardScreen(
                                     "New bed inquiries",
                                     newInquiryCount.toString(),
                                     Icons.Default.MarkEmailUnread,
-                                    Modifier.weight(1f),
+                                    Modifier.weight(1f).height(116.dp),
                                     onBookingsClick
                                 )
                                 OwnerStatCard(
                                     "Pending move-out requests",
                                     pendingMoveOutCount.toString(),
                                     Icons.Default.EventBusy,
-                                    Modifier.weight(1f),
+                                    Modifier.weight(1f).height(116.dp),
                                     onBookingsClick
                                 )
                             }
@@ -247,7 +256,7 @@ fun OwnerDashboardScreen(
                                 "Total earnings",
                                 "₹" + String.format(Locale("en", "IN"), "%,.0f", totalEarnings),
                                 Icons.Default.AccountBalanceWallet,
-                                Modifier.fillMaxWidth(),
+                                Modifier.fillMaxWidth().height(104.dp),
                                 onEarningsClick
                             )
                         }
@@ -1193,6 +1202,7 @@ private fun OwnerStatCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .fillMaxHeight()
                     .padding(if (compactCard) 8.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compactCard) 4.dp else 6.dp)
             ) {
