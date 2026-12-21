@@ -31,9 +31,17 @@ class RoomBedViewModel(
         _ownerDashboardBedCounts.asStateFlow()
 
     private var dashboardCountsJob: Job? = null
+    private var dashboardCountsPropertyIds: Set<String> = emptySet()
 
     fun loadOwnerDashboardBedCounts(propertyIds: List<String>) {
+        val requestedIds = propertyIds.toSet()
+        if (requestedIds == dashboardCountsPropertyIds &&
+            dashboardCountsJob?.isActive != true &&
+            _ownerDashboardBedCounts.value.error == null &&
+            !_ownerDashboardBedCounts.value.isLoading
+        ) return
         dashboardCountsJob?.cancel()
+        dashboardCountsPropertyIds = requestedIds
         if (propertyIds.isEmpty()) {
             _ownerDashboardBedCounts.value = OwnerDashboardBedCounts()
             return

@@ -296,12 +296,25 @@ fun OwnerRentManagementScreen(
     val state by viewModel.uiState.collectAsState()
     var expandedKey by remember { mutableStateOf("") }
     var selectedView by remember(initialView) { mutableStateOf(initialView) }
+    var ownerHistorySearchQuery by remember { mutableStateOf("") }
+    val searchQuery = ownerHistorySearchQuery.trim()
     val currentResidents = bookings.filter { booking ->
-        booking.status == "APPROVED" && booking.actualVacatedDate.isBlank()
+        booking.status == "APPROVED" && booking.actualVacatedDate.isBlank() &&
+                (searchQuery.isBlank() ||
+                        booking.studentName.contains(searchQuery, ignoreCase = true) ||
+                        booking.propertyName.contains(searchQuery, ignoreCase = true))
     }.sortedBy { it.studentName.lowercase() }
-    val formerResidents = bookings.filter {
-        it.status == "COMPLETED" || it.actualVacatedDate.isNotBlank()
+    val formerResidents = bookings.filter { booking ->
+        (booking.status == "COMPLETED" || booking.actualVacatedDate.isNotBlank()) &&
+                (searchQuery.isBlank() ||
+                        booking.studentName.contains(searchQuery, ignoreCase = true) ||
+                        booking.propertyName.contains(searchQuery, ignoreCase = true))
     }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+    val filteredRentCycles = state.cycles.filter { cycle ->
+        searchQuery.isBlank() ||
+                cycle.studentName.contains(searchQuery, ignoreCase = true) ||
+                cycle.propertyName.contains(searchQuery, ignoreCase = true)
+    }
 
     LaunchedEffect(Unit) {
         viewModel.observeOwnerCycles()
@@ -372,6 +385,14 @@ fun OwnerRentManagementScreen(
                 RentSmallStat("Outstanding", rupees(outstanding), Modifier.weight(1f))
                 RentSmallStat("Overdue", rupees(overdue), Modifier.weight(1f))
             }
+            OutlinedTextField(
+                value = ownerHistorySearchQuery,
+                onValueChange = { ownerHistorySearchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Search student or property") },
+                placeholder = { Text("Enter a student or property name") }
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = selectedView == "Payments",
@@ -407,7 +428,7 @@ fun OwnerRentManagementScreen(
                         Text("Current residents", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     if (currentResidents.isEmpty()) {
-                        item { Text("No active residents found.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        item { Text(if (searchQuery.isBlank()) "No active residents found." else "No matching current residents found.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     } else {
                         items(currentResidents, key = { "current-${it.id}" }) { booking ->
                             OwnerResidentSummaryCard(booking = booking, isFormerResident = false)
@@ -418,7 +439,7 @@ fun OwnerRentManagementScreen(
                         Text("Resident history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     if (formerResidents.isEmpty()) {
-                        item { Text("No former residents recorded yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        item { Text(if (searchQuery.isBlank()) "No former residents recorded yet." else "No matching resident history found.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     } else {
                         items(formerResidents, key = { "former-${it.id}" }) { booking ->
                             OwnerResidentSummaryCard(booking = booking, isFormerResident = true)
@@ -438,9 +459,9 @@ fun OwnerRentManagementScreen(
 
             if (state.isLoading && state.cycles.isEmpty()) {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
-            } else if (state.cycles.isEmpty()) {
+            } else if (filteredRentCycles.isEmpty()) {
                 Text(
-                    "No rent records yet.",
+                    if (searchQuery.isBlank()) "No rent records yet." else "No rent or payment records match this name.",
                     modifier = Modifier.padding(vertical = 20.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -450,7 +471,7 @@ fun OwnerRentManagementScreen(
                     contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(state.cycles, key = { "${it.bookingId}_${it.id}" }) { cycle ->
+                    items(filteredRentCycles, key = { "${it.bookingId}_${it.id}" }) { cycle ->
                         val key = "${cycle.bookingId}_${cycle.id}"
                         OwnerRentCycleCard(
                             cycle = cycle,

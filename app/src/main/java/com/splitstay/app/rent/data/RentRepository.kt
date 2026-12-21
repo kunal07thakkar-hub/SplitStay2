@@ -8,6 +8,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.splitstay.app.booking.data.Booking
 import com.splitstay.app.booking.data.OwnerUpiProfile
+import com.splitstay.app.notifications.createBookingNotification
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -600,6 +601,14 @@ class RentRepository(
             )
             true
         }.await()
+        createBookingNotification(
+            firestore, studentUid, bookingId,
+            "Rent payment submitted",
+            "A rent payment has been submitted for your review.",
+            "RENT_PAYMENT",
+            ownerRoute = "OWNER_RENT",
+            studentRoute = "STUDENT_RENT"
+        )
     }
 
     suspend fun verifyPayment(
@@ -681,6 +690,14 @@ class RentRepository(
             )
             true
         }.await()
+        createBookingNotification(
+            firestore, ownerUid, bookingId,
+            "Rent payment verified",
+            "The owner verified your rent payment and updated your rent balance.",
+            "RENT_PAYMENT",
+            ownerRoute = "OWNER_RENT",
+            studentRoute = "STUDENT_RENT"
+        )
     }
 
     suspend fun rejectPayment(
@@ -742,6 +759,14 @@ class RentRepository(
             )
             true
         }.await()
+        createBookingNotification(
+            firestore, ownerUid, bookingId,
+            "Rent payment rejected",
+            "The owner rejected your rent payment submission. Open Rent to review the reason.",
+            "RENT_PAYMENT",
+            ownerRoute = "OWNER_RENT",
+            studentRoute = "STUDENT_RENT"
+        )
     }
 
     private fun roundMoney(value: Double): Double =

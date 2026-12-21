@@ -67,6 +67,62 @@ service cloud.firestore {
         && get(userPath(uid)).data.accountStatus == "APPROVED";
     }
 
+    // A booking participant may notify only the other participant.
+    // This supports in-app notifications on Firebase Spark without trusted backend code.
+    function validBookingNotificationCreate(userId) {
+      let data = request.resource.data;
+      let bookingId = data.get("bookingId", "");
+      let bookingRef = bookingPath(bookingId);
+      return verifiedUser()
+        && bookingId is string
+        && bookingId.size() > 0
+        && exists(bookingRef)
+        && data.keys().hasAll([
+          "senderId", "recipientId", "bookingId", "ownerId", "studentId",
+          "propertyId", "propertyName", "title", "body", "type", "route",
+          "createdAt", "read", "readAt"
+        ])
+        && data.keys().hasOnly([
+          "senderId", "recipientId", "bookingId", "ownerId", "studentId",
+          "propertyId", "propertyName", "title", "body", "type", "route",
+          "createdAt", "read", "readAt"
+        ])
+        && data.senderId == request.auth.uid
+        && data.recipientId == userId
+        && data.ownerId == get(bookingRef).data.ownerId
+        && data.studentId == get(bookingRef).data.studentId
+        && data.propertyId == get(bookingRef).data.propertyId
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 100
+        && data.body is string
+        && data.body.size() > 0
+        && data.body.size() <= 240
+        && data.type in [
+          "BOOKING_REQUEST", "BOOKING_STATUS", "TOKEN_PAYMENT", "RENT_PAYMENT"
+        ]
+        && data.route in [
+          "OWNER_BOOKINGS", "STUDENT_BOOKINGS", "OWNER_RENT", "STUDENT_RENT"
+        ]
+        && data.createdAt == request.time
+        && data.read == false
+        && data.readAt == null
+        && (
+          (
+            activeStudent()
+            && request.auth.uid == data.studentId
+            && userId == data.ownerId
+            && data.route in ["OWNER_BOOKINGS", "OWNER_RENT"]
+          )
+          || (
+            approvedOwner()
+            && request.auth.uid == data.ownerId
+            && userId == data.studentId
+            && data.route in ["STUDENT_BOOKINGS", "STUDENT_RENT"]
+          )
+        );
+    }
+
     function ownsProperty(propertyId) {
       return approvedOwner()
         && exists(propertyPath(propertyId))
@@ -1298,13 +1354,14 @@ function validBedRelease(propertyId, roomId, bedId) {
       // Clients may read their own inbox and change only its read marker.
       match /notifications/{notificationId} {
         allow read: if verifiedUser() && request.auth.uid == userId;
+        allow create: if validBookingNotificationCreate(userId);
         allow update: if verifiedUser()
           && request.auth.uid == userId
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(["read", "readAt"])
           && request.resource.data.read == true
           && request.resource.data.readAt == request.time;
-        allow create, delete: if false;
+        allow delete: if false;
       }
     }
 

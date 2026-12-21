@@ -21,6 +21,59 @@ data class SplitStayNotification(
     val read: Boolean = false
 )
 
+/**
+ * Best-effort in-app notification to the other participant in a booking.
+ * Notification delivery must never fail an already-completed booking/payment action.
+ */
+suspend fun createBookingNotification(
+    firestore: FirebaseFirestore,
+    senderUid: String,
+    bookingId: String,
+    title: String,
+    body: String,
+    type: String,
+    ownerRoute: String = "OWNER_BOOKINGS",
+    studentRoute: String = "STUDENT_BOOKINGS"
+) {
+    runCatching {
+        val booking = firestore.collection("bookings").document(bookingId).get().await()
+        if (!booking.exists()) return@runCatching
+
+        val ownerUid = booking.getString("ownerId").orEmpty()
+        val studentUid = booking.getString("studentId").orEmpty()
+        val recipientUid = when (senderUid) {
+            ownerUid -> studentUid
+            studentUid -> ownerUid
+            else -> ""
+        }
+        if (ownerUid.isBlank() || studentUid.isBlank() || recipientUid.isBlank()) {
+            return@runCatching
+        }
+
+        val route = if (recipientUid == ownerUid) ownerRoute else studentRoute
+        firestore.collection("users").document(recipientUid)
+            .collection("notifications")
+            .add(
+                mapOf(
+                    "senderId" to senderUid,
+                    "recipientId" to recipientUid,
+                    "bookingId" to bookingId,
+                    "ownerId" to ownerUid,
+                    "studentId" to studentUid,
+                    "propertyId" to booking.getString("propertyId").orEmpty(),
+                    "propertyName" to booking.getString("propertyName").orEmpty(),
+                    "title" to title.take(100),
+                    "body" to body.take(240),
+                    "type" to type,
+                    "route" to route,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "read" to false,
+                    "readAt" to null
+                )
+            ).await()
+    }
+}
+
 class NotificationRepository(
     private val firestore: FirebaseFirestore,
     private val auth: FirebaseAuth

@@ -11,6 +11,7 @@
     import kotlinx.coroutines.flow.callbackFlow
     import kotlinx.coroutines.launch
     import kotlinx.coroutines.tasks.await
+    import com.splitstay.app.notifications.createBookingNotification
     import java.time.LocalDate
     import java.time.ZoneId
     import java.util.Date
@@ -559,7 +560,7 @@
             val bedRef = bedReference(propertyId, roomId, bedId)
             val bookingRef = firestore.collection("bookings").document()
 
-            return firestore.runTransaction { transaction ->
+            val createdBookingId = firestore.runTransaction { transaction ->
                 val property = transaction.get(propertyRef)
                 val room = transaction.get(roomRef)
                 val bed = transaction.get(bedRef)
@@ -633,6 +634,13 @@
                 )
                 bookingRef.id
             }.await()
+            createBookingNotification(
+                firestore, studentUid, createdBookingId,
+                "New booking request",
+                "$studentName has requested a bed at your property.",
+                "BOOKING_REQUEST"
+            )
+            return createdBookingId
         }
 
         // ---------------------------------------------------------
@@ -674,6 +682,12 @@
 
                 true
             }.await()
+            createBookingNotification(
+                firestore, ownerUid, bookingId,
+                "Booking request approved",
+                "Your booking request was approved. Complete the ₹1,000 token payment within the displayed deadline.",
+                "BOOKING_STATUS"
+            )
         }
 
         // ---------------------------------------------------------
@@ -708,6 +722,12 @@
                 )
                 true
             }.await()
+            createBookingNotification(
+                firestore, ownerUid, bookingId,
+                "Booking request declined",
+                "The owner has declined your booking request. You can request another available bed.",
+                "BOOKING_STATUS"
+            )
         }
 
         // ---------------------------------------------------------
@@ -839,7 +859,7 @@
             val attemptRef = paymentAttemptsReference(bookingId).document(cleanUtr)
             val utrClaimRef = firestore.collection("paymentUtrClaims").document(cleanUtr)
 
-            return firestore.runTransaction { transaction ->
+            val submittedAttemptId = firestore.runTransaction { transaction ->
                 val booking = transaction.get(bookingRef)
                 val existingAttempt = transaction.get(attemptRef)
                 val existingUtrClaim = transaction.get(utrClaimRef)
@@ -956,6 +976,13 @@
 
                 attemptRef.id
             }.await()
+            createBookingNotification(
+                firestore, studentUid, bookingId,
+                "Token payment submitted",
+                "A student has submitted the ₹1,000 token payment for your review.",
+                "TOKEN_PAYMENT"
+            )
+            return submittedAttemptId
         }
 
         // ---------------------------------------------------------
@@ -1126,7 +1153,21 @@
                 }
             if (competingBookings.documents.any { it.id != bookingId }) {
                 batch.commit().await()
+                competingBookings.documents.filter { it.id != bookingId }.forEach { competing ->
+                    createBookingNotification(
+                        firestore, ownerUid, competing.id,
+                        "Bed no longer available",
+                        "Another student completed the token payment first. You can request a different available bed.",
+                        "BOOKING_STATUS"
+                    )
+                }
             }
+            createBookingNotification(
+                firestore, ownerUid, bookingId,
+                "Token payment verified",
+                "Your ₹1,000 token payment is verified and your booking is confirmed.",
+                "TOKEN_PAYMENT"
+            )
         }
 
         // ---------------------------------------------------------
@@ -1238,6 +1279,12 @@
                 transaction.update(bookingRef, bookingUpdates)
                 true
             }.await()
+            createBookingNotification(
+                firestore, ownerUid, bookingId,
+                "Token payment needs correction",
+                "The owner reviewed your token payment and rejected this attempt. Check the reason and retry if the payment window is still open.",
+                "TOKEN_PAYMENT"
+            )
         }
 
         // ---------------------------------------------------------

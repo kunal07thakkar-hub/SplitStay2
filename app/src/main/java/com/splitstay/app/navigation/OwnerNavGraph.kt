@@ -95,7 +95,11 @@ fun NavGraphBuilder.ownerNavGraph(
             val notifications by notificationViewModel.notifications.collectAsState()
 
             LaunchedEffect(Unit) {
-                authViewModel.loadOwnerProfile()
+                // Keep the cached owner profile when returning from a child screen.
+                // Shared ViewModels retain their Firestore listeners.
+                if (authViewModel.ownerProfile.value == null) {
+                    authViewModel.loadOwnerProfile()
+                }
                 propertyViewModel.observeProperties()
                 bookingViewModel.observeOwnerBookings()
                 bookingViewModel.observeOwnerBedInquiries()

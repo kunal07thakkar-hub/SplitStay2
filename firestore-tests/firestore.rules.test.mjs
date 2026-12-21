@@ -382,6 +382,81 @@ after(async () => {
     await testEnv.cleanup();
 });
 
+
+describe("SplitStay in-app notification security", () => {
+    it("allows a student to notify the owner on their own booking", async () => {
+        await seedScenario();
+        const db = studentContext().firestore();
+        await assertSucceeds(setDoc(
+            doc(db, `users/${OWNER_ID}/notifications/booking-request-1`),
+            {
+                senderId: STUDENT_ID,
+                recipientId: OWNER_ID,
+                bookingId: BOOKING_ID,
+                ownerId: OWNER_ID,
+                studentId: STUDENT_ID,
+                propertyId: PROPERTY_ID,
+                propertyName: "Test Property",
+                title: "New booking request",
+                body: "A student has requested a bed at your property.",
+                type: "BOOKING_REQUEST",
+                route: "OWNER_BOOKINGS",
+                createdAt: serverTimestamp(),
+                read: false,
+                readAt: null
+            }
+        ));
+    });
+
+    it("allows an owner to notify the student on their own booking", async () => {
+        await seedScenario();
+        const db = ownerContext().firestore();
+        await assertSucceeds(setDoc(
+            doc(db, `users/${STUDENT_ID}/notifications/booking-approved-1`),
+            {
+                senderId: OWNER_ID,
+                recipientId: STUDENT_ID,
+                bookingId: BOOKING_ID,
+                ownerId: OWNER_ID,
+                studentId: STUDENT_ID,
+                propertyId: PROPERTY_ID,
+                propertyName: "Test Property",
+                title: "Booking request approved",
+                body: "Your booking request was approved.",
+                type: "BOOKING_STATUS",
+                route: "STUDENT_BOOKINGS",
+                createdAt: serverTimestamp(),
+                read: false,
+                readAt: null
+            }
+        ));
+    });
+
+    it("blocks an unrelated student from writing into the owner's inbox", async () => {
+        await seedScenario();
+        const db = studentContext(OTHER_STUDENT_ID).firestore();
+        await assertFails(setDoc(
+            doc(db, `users/${OWNER_ID}/notifications/unrelated-1`),
+            {
+                senderId: OTHER_STUDENT_ID,
+                recipientId: OWNER_ID,
+                bookingId: BOOKING_ID,
+                ownerId: OWNER_ID,
+                studentId: OTHER_STUDENT_ID,
+                propertyId: PROPERTY_ID,
+                propertyName: "Test Property",
+                title: "Fake request",
+                body: "This user is not part of this booking.",
+                type: "BOOKING_REQUEST",
+                route: "OWNER_BOOKINGS",
+                createdAt: serverTimestamp(),
+                read: false,
+                readAt: null
+            }
+        ));
+    });
+});
+
 describe("SplitStay owner property editing security", () => {
     const propertyDocPath = `properties/${PROPERTY_ID}`;
 

@@ -26,7 +26,8 @@ class NotificationViewModel(
     private var observationJob: Job? = null
 
     fun observe() {
-        if (observationJob?.isActive == true) return
+        observationJob?.cancel()
+        _notifications.value = emptyList()
         observationJob = viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
