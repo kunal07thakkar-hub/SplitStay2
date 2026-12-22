@@ -562,7 +562,7 @@ private fun StudentBookingCard(
                 java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), it)
             }
             if (booking.status == "APPROVED" &&
-                daysUntilMoveIn != null && daysUntilMoveIn in 0..7
+                daysUntilMoveIn != null && daysUntilMoveIn in 0L..7L
             ) {
                 Text(
                     "Move-in reminder: your stay starts in ${daysUntilMoveIn} day(s).",
@@ -578,7 +578,7 @@ private fun StudentBookingCard(
                 java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), it)
             }
             if (booking.status == "APPROVED" &&
-                daysUntilMoveOut != null && daysUntilMoveOut in 0..7
+                daysUntilMoveOut != null && daysUntilMoveOut in 0L..7L
             ) {
                 Text(
                     "Move-out reminder: your approved date is in ${daysUntilMoveOut} day(s).",
