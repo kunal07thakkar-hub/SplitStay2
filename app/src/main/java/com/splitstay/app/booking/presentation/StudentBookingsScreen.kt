@@ -476,6 +476,7 @@ private fun StudentBookingCard(
         "APPROVED" -> MaterialTheme.colorScheme.secondaryContainer
         "REJECTED" -> MaterialTheme.colorScheme.error
         "CANCELLED" -> MaterialTheme.colorScheme.onSurfaceVariant
+        "COMPLETED" -> MaterialTheme.colorScheme.secondaryContainer
         else -> MaterialTheme.colorScheme.tertiary
     }
 

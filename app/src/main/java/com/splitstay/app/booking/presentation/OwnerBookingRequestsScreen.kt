@@ -1027,8 +1027,9 @@ private fun OwnerBookingCard(
                 Text(
                     text = booking.status,
                     color = when (booking.status) {
-                        BookingStatus.APPROVED.name -> Color(0xFF35F600)
+                        BookingStatus.APPROVED.name -> Color(0xFFA1FC88)
                         BookingStatus.CANCELLED.name -> Color(0xFF8E44AD)
+                        BookingStatus.COMPLETED.name -> Color(0xFFFFE16E)
                         BookingStatus.REJECTED.name -> MaterialTheme.colorScheme.error
                         else -> MaterialTheme.colorScheme.tertiary
                     },
