@@ -66,7 +66,27 @@ Until a provider is selected, students should treat the UPI details as owner-pro
 
 No scheduled Cloud Function or paid scheduled export is introduced. A backup must be performed manually by an authorized operator using a secure local environment and an appropriately scoped Firebase Admin credential. Keep the credential outside the repository, encrypt the resulting backup, restrict access, and periodically test restoring into a separate non-production project.
 
-A backup is not considered verified until a restore test confirms the important top-level collections and nested booking subcollections (payment attempts, rent cycles, and rent payment attempts). Never test restore against the production project.
+A recursive local backup and guarded restore utility is included under `firestore-tests/backup`. It uses Firebase Admin credentials supplied by the operator; no service-account key is stored in the repository.
+
+PowerShell example for a backup:
+
+```powershell
+cd .\firestore-tests
+npm install
+$env:FIREBASE_PROJECT_ID = "splitstay-7b551"
+$env:GOOGLE_APPLICATION_CREDENTIALS = "C:\\secure\\splitstay-admin.json"
+npm run backup -- ..\\backups\\splitstay-manual-backup.json
+```
+
+Restore only into a separate test/staging project after checking the backup and target:
+
+```powershell
+$env:FIREBASE_PROJECT_ID = "<your-staging-project-id>"
+$env:ALLOW_RESTORE = "YES"
+npm run restore -- ..\\backups\\splitstay-manual-backup.json
+```
+
+The restore utility refuses the production project by default. It upserts documents at their original paths and does not delete target documents absent from the backup. A restore test should confirm the important top-level collections and nested booking subcollections (payment attempts, rent cycles, and rent payment attempts). Never test restore against the production project. Keep credentials outside the repository, encrypt backup files, restrict access, and use a least-privilege service account.
 
 ## Device and release validation
 
