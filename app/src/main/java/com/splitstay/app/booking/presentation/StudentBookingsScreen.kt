@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.splitstay.app.booking.data.Booking
 import com.splitstay.app.booking.data.ExtensionRequestStatus
 import com.splitstay.app.booking.data.MoveOutRequestStatus
@@ -540,13 +541,61 @@ private fun StudentBookingCard(
             Text("Bed: ${booking.bedNumber}")
             Text("Monthly rent: ₹${booking.monthlyRent.toInt()}")
             Text("Move-in date: ${booking.moveInDate.takeIf { it.isNotBlank() }?.let(::displayDate) ?: "Not recorded"}")
+            booking.createdAt?.let { createdAt ->
+                Text(
+                    "Booking requested: ${displayDateTime(createdAt.toDate())}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            booking.tokenPaidAt?.let { paidAt ->
+                Text(
+                    "Token verified: ${displayDateTime(paidAt.toDate())}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            val moveInDateValue = runCatching {
+                LocalDate.parse(booking.moveInDate)
+            }.getOrNull()
+            val daysUntilMoveIn = moveInDateValue?.let {
+                java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), it)
+            }
+            if (booking.status == "APPROVED" &&
+                daysUntilMoveIn != null && daysUntilMoveIn in 0L..7L
+            ) {
+                Text(
+                    "Move-in reminder: your stay starts in ${daysUntilMoveIn} day(s).",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            val moveOutDateValue = runCatching {
+                LocalDate.parse(booking.approvedMoveOutDate)
+            }.getOrNull()
+            val daysUntilMoveOut = moveOutDateValue?.let {
+                java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), it)
+            }
+            if (booking.status == "APPROVED" &&
+                daysUntilMoveOut != null && daysUntilMoveOut in 0L..7L
+            ) {
+                Text(
+                    "Move-out reminder: your approved date is in ${daysUntilMoveOut} day(s).",
+                    color = MaterialTheme.colorScheme.tertiary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
 
             Text(
                 text = when {
                     booking.status == "APPROVED" ->
                         "Your booking and token payment have been approved."
+                    booking.tokenPaymentStatus == TokenPaymentStatus.EXPIRED.name ->
+                        "The token payment deadline expired. This booking was closed and its bed released."
                     booking.status == "REJECTED" ->
-                        "This booking request was rejected."
+                        "The owner has declined your booking request. You can request another available bed."
                     booking.status == "CANCELLED" ->
                         "You cancelled this booking request. Bed availability is updated separately."
                     booking.status == "COMPLETED" ->
@@ -835,13 +884,23 @@ private fun PaymentSubmissionSection(
         } else {
             Text("Payee name: ${ownerUpiProfile.payeeName}")
             Text("UPI ID: ${ownerUpiProfile.upiId}")
+            Text(
+                "These payment details are provided by the owner and are not independently bank-verified. Check the payee name in your UPI app before paying.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             ownerUpiProfile.qrImageUrl
-                ?.takeIf { it.isNotBlank() }
-                ?.let {
-                    Text(
-                        "QR image: $it",
-                        style = MaterialTheme.typography.bodySmall
+                ?.trim()
+                ?.takeIf { it.startsWith("https://", ignoreCase = true) ||
+                        it.startsWith("http://", ignoreCase = true) }
+                ?.let { qrImageUrl ->
+                    AsyncImage(
+                        model = qrImageUrl,
+                        contentDescription = "Owner's UPI payment QR code",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
                     )
                 }
         }
@@ -933,13 +992,20 @@ private fun PaymentAttemptItem(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            if (attempt.status == TokenPaymentAttemptStatus.VERIFIED.name) {
+                Text(
+                    "Verified payment receipt",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             Text(
                 "Status: ${attempt.status}",
                 color = attemptColor,
                 fontWeight = FontWeight.Bold
             )
             Text("Amount: ₹${attempt.amount.toInt()}")
-            Text("UTR: ${attempt.utr}")
+            Text("UTR / bank reference: ${attempt.utr}")
 
             attempt.submittedAt?.let {
                 Text(
@@ -947,6 +1013,20 @@ private fun PaymentAttemptItem(
                         displayDateTime(it.toDate())
                     }",
                     style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            if (attempt.status == TokenPaymentAttemptStatus.VERIFIED.name) {
+                attempt.verifiedAt?.let {
+                    Text(
+                        "Verified on: ${displayDateTime(it.toDate())}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Text(
+                    "Verification confirmed by the property owner.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
 

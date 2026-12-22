@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.splitstay.app.booking.data.Booking
 import com.splitstay.app.util.displayDate
 import com.splitstay.app.rent.data.RentCycle
@@ -137,6 +138,7 @@ fun StudentRentManagementScreen(
                             bookingLabel = if (cycle.bookingId == state.latestBookingId) "Latest confirmed booking" else "Previous booking • Payment history",
                             ownerUpiId = state.ownerUpiProfile?.upiId.orEmpty(),
                             payeeName = state.ownerUpiProfile?.payeeName.orEmpty(),
+                            ownerQrImageUrl = state.ownerUpiProfile?.qrImageUrl,
                             errorMessage = if (expandedKey == key) state.error else null,
                             onExpand = {
                                 expandedKey = if (expandedKey == key) "" else key
@@ -166,6 +168,7 @@ private fun StudentRentCycleCard(
     bookingLabel: String? = null,
     ownerUpiId: String,
     payeeName: String,
+    ownerQrImageUrl: String?,
     errorMessage: String?,
     onExpand: () -> Unit,
     onSubmit: (Double, String) -> Unit
@@ -283,6 +286,23 @@ private fun StudentRentCycleCard(
                     } else {
                         Text("Payee: $payeeName")
                         Text("UPI ID: $ownerUpiId")
+                        Text(
+                            "These payment details are provided by the owner and are not independently bank-verified. Check the payee name in your UPI app before paying.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        ownerQrImageUrl
+                            ?.trim()
+                            ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                            ?.let { qrUrl ->
+                                AsyncImage(
+                                    model = qrUrl,
+                                    contentDescription = "Owner's UPI payment QR code for rent",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(200.dp)
+                                )
+                            }
                     }
                     Text(
                         "Submit the UTR after making the payment. Your rent balance changes only after the owner verifies the bank/UPI transaction.",
