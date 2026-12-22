@@ -33,7 +33,8 @@ enum class OwnerDecisionStatus {
 enum class TokenPaymentStatus {
     NOT_STARTED,
     PENDING,
-    VERIFIED
+    VERIFIED,
+    EXPIRED
 }
 
 enum class TokenPaymentAttemptStatus {
