@@ -540,6 +540,52 @@ private fun StudentBookingCard(
             Text("Bed: ${booking.bedNumber}")
             Text("Monthly rent: ₹${booking.monthlyRent.toInt()}")
             Text("Move-in date: ${booking.moveInDate.takeIf { it.isNotBlank() }?.let(::displayDate) ?: "Not recorded"}")
+            booking.createdAt?.let { createdAt ->
+                Text(
+                    "Booking requested: ${displayDateTime(createdAt.toDate())}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            booking.tokenPaidAt?.let { paidAt ->
+                Text(
+                    "Token verified: ${displayDateTime(paidAt.toDate())}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            val moveInDateValue = runCatching {
+                LocalDate.parse(booking.moveInDate)
+            }.getOrNull()
+            val daysUntilMoveIn = moveInDateValue?.let {
+                java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), it)
+            }
+            if (booking.status == "APPROVED" &&
+                daysUntilMoveIn != null && daysUntilMoveIn in 0..7
+            ) {
+                Text(
+                    "Move-in reminder: your stay starts in ${daysUntilMoveIn} day(s).",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            val moveOutDateValue = runCatching {
+                LocalDate.parse(booking.approvedMoveOutDate)
+            }.getOrNull()
+            val daysUntilMoveOut = moveOutDateValue?.let {
+                java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), it)
+            }
+            if (booking.status == "APPROVED" &&
+                daysUntilMoveOut != null && daysUntilMoveOut in 0..7
+            ) {
+                Text(
+                    "Move-out reminder: your approved date is in ${daysUntilMoveOut} day(s).",
+                    color = MaterialTheme.colorScheme.tertiary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
 
             Text(
                 text = when {
@@ -549,7 +595,6 @@ private fun StudentBookingCard(
                         "The token payment deadline expired. This booking was closed and its bed released."
                     booking.status == "REJECTED" ->
                         "The owner has declined your booking request. You can request another available bed."
-                        "This booking request was rejected."
                     booking.status == "CANCELLED" ->
                         "You cancelled this booking request. Bed availability is updated separately."
                     booking.status == "COMPLETED" ->
@@ -838,6 +883,11 @@ private fun PaymentSubmissionSection(
         } else {
             Text("Payee name: ${ownerUpiProfile.payeeName}")
             Text("UPI ID: ${ownerUpiProfile.upiId}")
+            Text(
+                "These payment details are provided by the owner and are not independently bank-verified. Check the payee name in your UPI app before paying.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             ownerUpiProfile.qrImageUrl
                 ?.trim()
