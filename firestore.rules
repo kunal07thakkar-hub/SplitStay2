@@ -1013,6 +1013,10 @@ function validBedRelease(propertyId, roomId, bedId) {
             && before.lastPaymentAttemptId is string
             && before.lastPaymentAttemptId.size() > 0
             && exists(paymentAttemptPath(bookingId, before.lastPaymentAttemptId))
+            && get(paymentAttemptPath(bookingId, before.lastPaymentAttemptId)).data.attemptId == before.lastPaymentAttemptId
+            && get(paymentAttemptPath(bookingId, before.lastPaymentAttemptId)).data.bookingId == bookingId
+            && get(paymentAttemptPath(bookingId, before.lastPaymentAttemptId)).data.studentId == before.studentId
+            && get(paymentAttemptPath(bookingId, before.lastPaymentAttemptId)).data.ownerId == before.ownerId
             && get(paymentAttemptPath(bookingId, before.lastPaymentAttemptId)).data.status == "REJECTED"
             && get(paymentAttemptPath(bookingId, before.lastPaymentAttemptId)).data.verifiedBy == before.ownerId
           )
