@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Local Firestore exports contain private user and payment data.
+/backups/
+/splitstay-firestore-backup*.json
