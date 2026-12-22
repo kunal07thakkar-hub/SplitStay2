@@ -980,6 +980,58 @@ function validBedRelease(propertyId, roomId, bedId) {
         ]);
     }
 
+    function validTokenPaymentExpiry(bookingId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      return (
+          (activeStudent() && before.studentId == request.auth.uid)
+          || (approvedOwner() && before.ownerId == request.auth.uid)
+        )
+        && before.keys().hasAll([
+          "studentId", "ownerId", "status", "ownerDecisionStatus",
+          "tokenPaymentStatus", "tokenPaymentDeadline",
+          "tokenPaymentRetryDeadline", "tokenPaymentRetryCount",
+          "tokenPaymentAttemptStatus", "lastPaymentAttemptId"
+        ])
+        && before.status == "PENDING"
+        && before.ownerDecisionStatus == "APPROVED"
+        && before.tokenPaymentStatus == "PENDING"
+        && (
+          (
+            before.tokenPaymentRetryCount == 0
+            && before.tokenPaymentAttemptStatus == "NONE"
+            && before.lastPaymentAttemptId == ""
+            && before.tokenPaymentDeadline is timestamp
+            && before.tokenPaymentDeadline <= request.time
+          )
+          ||
+          (
+            before.tokenPaymentRetryCount == 1
+            && before.tokenPaymentAttemptStatus == "REJECTED"
+            && before.tokenPaymentRetryDeadline is timestamp
+            && before.tokenPaymentRetryDeadline <= request.time
+            && before.lastPaymentAttemptId is string
+            && before.lastPaymentAttemptId.size() > 0
+            && exists(paymentAttemptPath(bookingId, before.lastPaymentAttemptId))
+            && get(paymentAttemptPath(bookingId, before.lastPaymentAttemptId)).data.status == "REJECTED"
+            && get(paymentAttemptPath(bookingId, before.lastPaymentAttemptId)).data.verifiedBy == before.ownerId
+          )
+        )
+        && after.status == "REJECTED"
+        && after.ownerDecisionStatus == before.ownerDecisionStatus
+        && after.tokenPaymentStatus == "EXPIRED"
+        && after.tokenPaymentAttemptStatus == before.tokenPaymentAttemptStatus
+        && after.tokenPaymentRetryCount == before.tokenPaymentRetryCount
+        && after.lastPaymentAttemptId == before.lastPaymentAttemptId
+        && after.tokenPaymentDeadline == null
+        && after.tokenPaymentRetryDeadline == null
+        && after.diff(before).affectedKeys().hasOnly([
+          "status", "tokenPaymentStatus", "tokenPaymentDeadline",
+          "tokenPaymentRetryDeadline", "updatedAt"
+        ])
+        && after.updatedAt is timestamp;
+    }
+
     function validOwnerPaymentVerification(bookingId) {
       let before = resource.data;
       let after = request.resource.data;
@@ -1238,6 +1290,40 @@ function validBedRelease(propertyId, roomId, bedId) {
         && get(bookingPath(resource.data.activeBookingId)).data.tokenPaymentStatus == "PENDING"
         && get(bookingPath(resource.data.activeBookingId)).data.tokenPaymentRetryCount == 1
         && get(bookingPath(resource.data.activeBookingId)).data.tokenPaymentAttemptStatus == "SUBMITTED"
+        && request.resource.data.status == "AVAILABLE"
+        && !("activeBookingId" in request.resource.data)
+        && !("lockedByStudentId" in request.resource.data)
+        && request.resource.data.expectedAvailableDate == ""
+        && request.resource.data.expectedAvailableAt == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status", "activeBookingId", "lockedByStudentId",
+          "expectedAvailableDate", "expectedAvailableAt", "updatedAt"
+        ])
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function validBedReleaseAfterTokenPaymentExpiry(propertyId, roomId, bedId) {
+      let bookingId = resource.data.activeBookingId;
+      let bookingRef = bookingPath(bookingId);
+
+      return bookingId is string
+        && bookingId.size() > 0
+        && exists(bookingRef)
+        && get(bookingRef).data.keys().hasAll([
+          "studentId", "ownerId", "propertyId", "roomId", "bedId",
+          "status", "ownerDecisionStatus", "tokenPaymentStatus"
+        ])
+        && (
+          (activeStudent() && get(bookingRef).data.studentId == request.auth.uid)
+          || (approvedOwner() && get(bookingRef).data.ownerId == request.auth.uid)
+        )
+        && resource.data.status == "LOCKED"
+        && resource.data.ownerUid == get(bookingRef).data.ownerId
+        && resource.data.lockedByStudentId == get(bookingRef).data.studentId
+        && get(bookingRef).data.status == "REJECTED"
+        && get(bookingRef).data.ownerDecisionStatus == "APPROVED"
+        && get(bookingRef).data.tokenPaymentStatus == "EXPIRED"
+        && bookingMatchesBed(get(bookingRef).data, propertyId, roomId, bedId)
         && request.resource.data.status == "AVAILABLE"
         && !("activeBookingId" in request.resource.data)
         && !("lockedByStudentId" in request.resource.data)
@@ -1636,6 +1722,12 @@ allow update: if
         && resource.data.activeBookingId is string
         && validStudentBedCancellationRelease(propertyId, roomId, bedId)
       )
+      // Student or owner can retry release after a deadline-based expiry.
+      || (
+        resource.data.status == "LOCKED"
+        && resource.data.activeBookingId is string
+        && validBedReleaseAfterTokenPaymentExpiry(propertyId, roomId, bedId)
+      )
       // Owner releases a bed after final token-payment rejection.
       || (
         resource.data.status == "LOCKED"
@@ -1783,11 +1875,14 @@ allow update: if
             : validLazyBookingCompletion(bookingId)
           )
         : (
-            activeStudent()
-            && (
-              validStudentPaymentBookingUpdate(bookingId)
-              || validStudentMoveOutRequest()
-              || validStudentExtensionRequest()
+            validTokenPaymentExpiry(bookingId)
+            || (
+              activeStudent()
+              && (
+                validStudentPaymentBookingUpdate(bookingId)
+                || validStudentMoveOutRequest()
+                || validStudentExtensionRequest()
+              )
             )
             || (
               approvedOwner()
