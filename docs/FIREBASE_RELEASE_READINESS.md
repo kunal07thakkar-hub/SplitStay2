@@ -21,11 +21,12 @@ Before enabling enforcement:
 
 1. In Google Play Console, link the app to the same Google Cloud project used by Firebase and enable the Play Integrity API.
 2. In Firebase Console, open **Security > App Check** and register the Android app with the Play Integrity provider.
-3. Register the SHA-256 fingerprints for the actual debug and release signing certificates.
-4. Install a debug build, read its App Check debug token from Logcat, and register that token in the Firebase App Check debug-token settings.
-5. Test sign-in, Firestore reads/writes, booking, rent, and payment verification with enforcement still disabled.
-6. Test a release-signed APK/AAB distributed through the intended channel.
-7. Enable enforcement for one Firebase product at a time only after the above tests pass. Keep a rollback path.
+3. Match the Play Integrity verdict requirements to the distribution channel. For an APK distributed only outside Google Play, do not require the `PLAY_RECOGNIZED` or `LICENSED` labels; choose an appropriate device-integrity policy instead. The default Play-recognition requirement can block legitimate sideloaded installs.
+4. Register the SHA-256 fingerprints for the actual debug and release signing certificates.
+5. Install a debug build, read its App Check debug token from Logcat, and register that token in the Firebase App Check debug-token settings.
+6. Test sign-in, Firestore reads/writes, booking, rent, and payment verification with enforcement still disabled.
+7. Test a release-signed APK/AAB distributed through the intended channel.
+8. Enable enforcement for one Firebase product at a time only after the above tests pass. Keep a rollback path.
 
 Do not enable enforcement before registering the real signing fingerprints and debug token. A missing or mismatched registration can block legitimate app traffic.
 
