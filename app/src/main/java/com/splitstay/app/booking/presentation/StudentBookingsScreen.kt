@@ -545,7 +545,10 @@ private fun StudentBookingCard(
                 text = when {
                     booking.status == "APPROVED" ->
                         "Your booking and token payment have been approved."
+                    booking.tokenPaymentStatus == TokenPaymentStatus.EXPIRED.name ->
+                        "The token payment deadline expired. This booking was closed and its bed released."
                     booking.status == "REJECTED" ->
+                        "The owner has declined your booking request. You can request another available bed."
                         "This booking request was rejected."
                     booking.status == "CANCELLED" ->
                         "You cancelled this booking request. Bed availability is updated separately."
