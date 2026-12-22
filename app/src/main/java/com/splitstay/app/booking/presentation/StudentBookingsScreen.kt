@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.splitstay.app.booking.data.Booking
 import com.splitstay.app.booking.data.ExtensionRequestStatus
 import com.splitstay.app.booking.data.MoveOutRequestStatus
@@ -836,11 +837,16 @@ private fun PaymentSubmissionSection(
             Text("UPI ID: ${ownerUpiProfile.upiId}")
 
             ownerUpiProfile.qrImageUrl
-                ?.takeIf { it.isNotBlank() }
-                ?.let {
-                    Text(
-                        "QR image: $it",
-                        style = MaterialTheme.typography.bodySmall
+                ?.trim()
+                ?.takeIf { it.startsWith("https://", ignoreCase = true) ||
+                        it.startsWith("http://", ignoreCase = true) }
+                ?.let { qrImageUrl ->
+                    AsyncImage(
+                        model = qrImageUrl,
+                        contentDescription = "Owner's UPI payment QR code",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
                     )
                 }
         }
