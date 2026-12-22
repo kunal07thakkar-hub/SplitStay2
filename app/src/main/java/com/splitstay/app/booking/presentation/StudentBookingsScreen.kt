@@ -991,13 +991,20 @@ private fun PaymentAttemptItem(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            if (attempt.status == TokenPaymentAttemptStatus.VERIFIED.name) {
+                Text(
+                    "Verified payment receipt",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             Text(
                 "Status: ${attempt.status}",
                 color = attemptColor,
                 fontWeight = FontWeight.Bold
             )
             Text("Amount: ₹${attempt.amount.toInt()}")
-            Text("UTR: ${attempt.utr}")
+            Text("UTR / bank reference: ${attempt.utr}")
 
             attempt.submittedAt?.let {
                 Text(
@@ -1005,6 +1012,20 @@ private fun PaymentAttemptItem(
                         displayDateTime(it.toDate())
                     }",
                     style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            if (attempt.status == TokenPaymentAttemptStatus.VERIFIED.name) {
+                attempt.verifiedAt?.let {
+                    Text(
+                        "Verified on: ${displayDateTime(it.toDate())}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Text(
+                    "Verification confirmed by the property owner.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
 
