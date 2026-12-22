@@ -983,16 +983,16 @@ function validBedRelease(propertyId, roomId, bedId) {
     function validTokenPaymentExpiry(bookingId) {
       let before = resource.data;
       let after = request.resource.data;
-      return (
-          (activeStudent() && before.studentId == request.auth.uid)
-          || (approvedOwner() && before.ownerId == request.auth.uid)
-        )
-        && before.keys().hasAll([
+      return before.keys().hasAll([
           "studentId", "ownerId", "status", "ownerDecisionStatus",
           "tokenPaymentStatus", "tokenPaymentDeadline",
           "tokenPaymentRetryDeadline", "tokenPaymentRetryCount",
           "tokenPaymentAttemptStatus", "lastPaymentAttemptId"
         ])
+        && (
+          (activeStudent() && before.studentId == request.auth.uid)
+          || (approvedOwner() && before.ownerId == request.auth.uid)
+        )
         && before.status == "PENDING"
         && before.ownerDecisionStatus == "APPROVED"
         && before.tokenPaymentStatus == "PENDING"
