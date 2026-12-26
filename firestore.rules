@@ -1846,6 +1846,12 @@ allow update: if
 
     // Collection-group reads need a recursive match. Keep the same
     // student/owner scoping as the nested booking rent-cycle rule.
+    // Collection-group reads for payment attempts must be explicitly covered.
+    // Keep this read-only and restricted to provisioned administrators.
+    match /{path=**}/paymentAttempts/{attemptId} {
+      allow read: if isAdmin();
+    }
+
     match /{path=**}/rentCycles/{cycleId} {
       allow read: if isAdmin() || ((
         activeStudent()
