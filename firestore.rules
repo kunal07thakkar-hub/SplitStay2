@@ -1367,7 +1367,7 @@ function validBedRelease(propertyId, roomId, bedId) {
     // ---------------------------------------------------------
 
     match /users/{userId} {
-      allow read: if verifiedUser() && request.auth.uid == userId;
+      allow read: if isAdmin() || (verifiedUser() && request.auth.uid == userId);
 
       allow create: if verifiedUser()
         && request.auth.uid == userId
@@ -1393,6 +1393,13 @@ function validBedRelease(propertyId, roomId, bedId) {
 
       // Owners may submit only with an atomic owner-application write.
       allow update: if (
+        isAdmin()
+        && resource.data.role in ["STUDENT", "OWNER"]
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.accountStatus in ["SUSPENDED", "ACTIVE", "APPROVED"]
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["accountStatus", "suspensionReason", "suspensionPreviousStatus", "suspendedAt"])
+        && (request.resource.data.accountStatus != "SUSPENDED" || (request.resource.data.suspensionReason is string && request.resource.data.suspensionReason.size() >= 3))
+      ) || (
         verifiedUser()
         && request.auth.uid == userId
         && resource.data.role == "OWNER"
@@ -1840,13 +1847,13 @@ allow update: if
     // Collection-group reads need a recursive match. Keep the same
     // student/owner scoping as the nested booking rent-cycle rule.
     match /{path=**}/rentCycles/{cycleId} {
-      allow read: if (
+      allow read: if isAdmin() || ((
         activeStudent()
         && resource.data.studentId == request.auth.uid
       ) || (
         approvedOwner()
         && resource.data.ownerId == request.auth.uid
-      );
+      ));
     }
 
     // ---------------------------------------------------------
@@ -1854,11 +1861,11 @@ allow update: if
     // ---------------------------------------------------------
 
     match /bookings/{bookingId} {
-      allow read: if verifiedUser()
+      allow read: if isAdmin() || (verifiedUser()
         && (
           resource.data.studentId == request.auth.uid
           || resource.data.ownerId == request.auth.uid
-        );
+        ));
 
       allow create: if validBookingCreate(bookingId);
 
@@ -1911,13 +1918,13 @@ allow update: if
         // Both parties to this booking may read its payment attempts.
         // Students need this read for the transaction's duplicate-attempt
         // check; owners need it to review submitted payment details.
-        allow read: if exists(bookingPath(bookingId))
+        allow read: if isAdmin() || (exists(bookingPath(bookingId))
           && (
             (activeStudent()
               && get(bookingPath(bookingId)).data.studentId == request.auth.uid)
             || (approvedOwner()
               && get(bookingPath(bookingId)).data.ownerId == request.auth.uid)
-          );
+          ));
 
         allow create: if validStudentPaymentAttemptCreate(bookingId, attemptId);
 
@@ -2202,13 +2209,13 @@ allow update: if
         allow delete: if false;
 
         match /paymentAttempts/{attemptId} {
-          allow read: if exists(bookingPath(bookingId))
+          allow read: if isAdmin() || (exists(bookingPath(bookingId))
             && (
               (activeStudent()
                 && get(bookingPath(bookingId)).data.studentId == request.auth.uid)
               || (approvedOwner()
                 && get(bookingPath(bookingId)).data.ownerId == request.auth.uid)
-            );
+            ));
 
           function validPendingLockCreate() {
             let lockAttemptId = request.resource.data.attemptId;
@@ -2670,5 +2677,59 @@ allow update: if
     }
 
     // Firestore rules are deny-by-default. No catch-all rule is needed here.
+
+    // ADMIN CONSOLE: append-only audit, support triage and announcements.
+    match /adminAuditLogs/{logId} {
+      allow read, list: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.action is string
+        && request.resource.data.action.size() >= 3
+        && request.resource.data.targetType is string
+        && request.resource.data.targetId is string
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 3
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /supportTickets/{ticketId} {
+      allow get, list: if isAdmin()
+        || (verifiedUser() && resource.data.requesterId == request.auth.uid);
+      allow create: if verifiedUser()
+        && request.resource.data.requesterId == request.auth.uid
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() >= 3
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 5
+        && request.resource.data.status == "OPEN"
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status", "adminReply", "respondedBy", "respondedAt", "updatedAt"
+        ])
+        && request.resource.data.status in ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"]
+        && request.resource.data.adminReply is string
+        && request.resource.data.adminReply.size() >= 1
+        && request.resource.data.respondedBy == request.auth.uid
+        && request.resource.data.respondedAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /announcements/{announcementId} {
+      allow read, list: if verifiedUser();
+      allow create: if isAdmin()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 5
+        && request.resource.data.audience in ["ALL", "STUDENT", "OWNER"]
+        && request.resource.data.status == "PUBLISHED"
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
   }
 }
