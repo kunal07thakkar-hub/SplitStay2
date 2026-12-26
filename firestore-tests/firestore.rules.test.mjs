@@ -221,6 +221,29 @@ async function seedScenario({
     });
 }
 
+async function studentExpiresTokenPayment() {
+    const db = studentContext().firestore();
+    await updateDoc(doc(db, bookingPath), {
+        status: "REJECTED",
+        tokenPaymentStatus: "EXPIRED",
+        tokenPaymentDeadline: null,
+        tokenPaymentRetryDeadline: null,
+        updatedAt: serverTimestamp()
+    });
+}
+
+async function studentExpiredTokenBedRelease() {
+    const db = studentContext().firestore();
+    await updateDoc(doc(db, bedPath), {
+        status: "AVAILABLE",
+        activeBookingId: deleteField(),
+        lockedByStudentId: deleteField(),
+        expectedAvailableDate: "",
+        expectedAvailableAt: null,
+        updatedAt: serverTimestamp()
+    });
+}
+
 async function studentBookingOnlyCancellation(uid = STUDENT_ID) {
     const db = studentContext(uid).firestore();
     const batch = writeBatch(db);
@@ -2037,6 +2060,69 @@ describe("SplitStay two-step booking cancellation security", () => {
         assert.equal(booking.status, "CANCELLED");
         assert.equal(bed.status, "AVAILABLE");
         assert.equal("activeBookingId" in bed, false);
+    });
+
+    it("expires an unpaid token booking after the original deadline and releases only its linked bed", async () => {
+        await seedScenario();
+
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await updateDoc(doc(context.firestore(), bookingPath), {
+                tokenPaymentDeadline: pastDate()
+            });
+        });
+
+        await assertSucceeds(studentExpiresTokenPayment());
+        let { booking, bed } = await readBookingAndBed();
+        assert.equal(booking.status, "REJECTED");
+        assert.equal(booking.tokenPaymentStatus, "EXPIRED");
+        assert.equal(bed.status, "LOCKED");
+
+        await assertSucceeds(studentExpiredTokenBedRelease());
+        ({ booking, bed } = await readBookingAndBed());
+        assert.equal(booking.tokenPaymentStatus, "EXPIRED");
+        assert.equal(bed.status, "AVAILABLE");
+        assert.equal("activeBookingId" in bed, false);
+        assert.equal("lockedByStudentId" in bed, false);
+    });
+
+    it("does not expire a submitted payment even when the original deadline has passed", async () => {
+        await seedScenario({
+            attemptStatus: "SUBMITTED",
+            tokenPaymentStatus: "PENDING"
+        });
+
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await updateDoc(doc(context.firestore(), bookingPath), {
+                tokenPaymentDeadline: pastDate()
+            });
+        });
+
+        await assertFails(studentExpiresTokenPayment());
+        const { booking, bed } = await readBookingAndBed();
+        assert.equal(booking.status, "PENDING");
+        assert.equal(booking.tokenPaymentAttemptStatus, "SUBMITTED");
+        assert.equal(bed.status, "LOCKED");
+    });
+
+    it("expires a rejected token attempt only after its retry deadline", async () => {
+        await seedScenario({
+            attemptStatus: "REJECTED",
+            tokenPaymentStatus: "PENDING",
+            retryCount: 1
+        });
+
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+            await updateDoc(doc(context.firestore(), bookingPath), {
+                tokenPaymentRetryDeadline: pastDate()
+            });
+        });
+
+        await assertSucceeds(studentExpiresTokenPayment());
+        const { booking, bed } = await readBookingAndBed();
+        assert.equal(booking.status, "REJECTED");
+        assert.equal(booking.tokenPaymentStatus, "EXPIRED");
+        assert.equal(booking.tokenPaymentAttemptStatus, "REJECTED");
+        assert.equal(bed.status, "LOCKED");
     });
 
     it("allows a rejected token-payment retry while its retry window is active after the original deadline", async () => {

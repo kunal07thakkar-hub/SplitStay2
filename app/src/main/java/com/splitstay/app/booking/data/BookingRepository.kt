@@ -281,6 +281,151 @@
             }.await()
         }
 
+        /*
+         * Spark-compatible token expiry. A booking is expired only when its
+         * original payment deadline or the single retry deadline has passed.
+         * SUBMITTED attempts are deliberately never expired automatically.
+         */
+        private suspend fun expireDueTokenPayments(field: String, uid: String) {
+            val snapshot = firestore.collection("bookings")
+                .whereEqualTo(field, uid)
+                .get()
+                .await()
+
+            for (document in snapshot.documents) {
+                val bookingRef = bookingReference(document.id)
+                runCatching {
+                    firestore.runTransaction { transaction ->
+                        val booking = transaction.get(bookingRef)
+                        if (!booking.exists() ||
+                            booking.getString(field) != uid ||
+                            booking.getString("status") != BookingStatus.PENDING.name ||
+                            booking.getString("ownerDecisionStatus") != "APPROVED" ||
+                            booking.getString("tokenPaymentStatus") != TokenPaymentStatus.PENDING.name
+                        ) {
+                            return@runTransaction false
+                        }
+
+                        val retryCount =
+                            (booking.getLong("tokenPaymentRetryCount") ?: 0L).toInt()
+                        val attemptStatus =
+                            booking.getString("tokenPaymentAttemptStatus") ?: "NONE"
+                        val now = Timestamp.now()
+
+                        val deadline = when {
+                            retryCount == 0 && attemptStatus == "NONE" ->
+                                booking.getTimestamp("tokenPaymentDeadline")
+                            retryCount == 1 && attemptStatus == "REJECTED" ->
+                                booking.getTimestamp("tokenPaymentRetryDeadline")
+                            else -> null
+                        }
+
+                        if (deadline == null || deadline > now) {
+                            return@runTransaction false
+                        }
+
+                        if (attemptStatus == "REJECTED") {
+                            val attemptId =
+                                booking.getString("lastPaymentAttemptId").orEmpty()
+                            if (attemptId.isBlank()) return@runTransaction false
+                            val attemptRef =
+                                paymentAttemptsReference(document.id).document(attemptId)
+                            val attempt = transaction.get(attemptRef)
+                            if (!attempt.exists() ||
+                                attempt.getString("status") != "REJECTED" ||
+                                attempt.getString("verifiedBy") != booking.getString("ownerId")
+                            ) {
+                                return@runTransaction false
+                            }
+                        } else if (booking.getString("lastPaymentAttemptId").orEmpty().isNotBlank()) {
+                            return@runTransaction false
+                        }
+
+                        transaction.update(
+                            bookingRef,
+                            mapOf(
+                                "status" to BookingStatus.REJECTED.name,
+                                "tokenPaymentStatus" to TokenPaymentStatus.EXPIRED.name,
+                                "tokenPaymentDeadline" to null,
+                                "tokenPaymentRetryDeadline" to null,
+                                "updatedAt" to now
+                            )
+                        )
+                        true
+                    }.await()
+                }
+            }
+        }
+
+        /*
+         * Retry the second phase of expiry separately. Never release a bed
+         * unless it is still LOCKED by this exact booking and student.
+         */
+        private suspend fun releaseExpiredTokenPaymentBeds(field: String, uid: String) {
+            val snapshot = firestore.collection("bookings")
+                .whereEqualTo(field, uid)
+                .get()
+                .await()
+
+            for (document in snapshot.documents) {
+                if (document.getString("status") != BookingStatus.REJECTED.name ||
+                    document.getString("tokenPaymentStatus") != TokenPaymentStatus.EXPIRED.name
+                ) continue
+
+                val bookingRef = bookingReference(document.id)
+                runCatching {
+                    firestore.runTransaction { transaction ->
+                        val booking = transaction.get(bookingRef)
+                        if (!booking.exists() ||
+                            booking.getString(field) != uid ||
+                            booking.getString("status") != BookingStatus.REJECTED.name ||
+                            booking.getString("tokenPaymentStatus") != TokenPaymentStatus.EXPIRED.name
+                        ) {
+                            return@runTransaction false
+                        }
+
+                        val propertyId = booking.getString("propertyId").orEmpty()
+                        val roomId = booking.getString("roomId").orEmpty()
+                        val bedId = booking.getString("bedId").orEmpty()
+                        val studentId = booking.getString("studentId").orEmpty()
+                        val ownerId = booking.getString("ownerId").orEmpty()
+                        if (propertyId.isBlank() || roomId.isBlank() ||
+                            bedId.isBlank() || studentId.isBlank() || ownerId.isBlank()
+                        ) return@runTransaction false
+
+                        val bedRef = bedReference(propertyId, roomId, bedId)
+                        val bed = transaction.get(bedRef)
+                        if (!bed.exists() || bed.getString("ownerUid") != ownerId) {
+                            return@runTransaction false
+                        }
+
+                        if (bed.getString("status") == "AVAILABLE" &&
+                            bed.getString("activeBookingId") == null &&
+                            bed.getString("lockedByStudentId") == null
+                        ) return@runTransaction true
+
+                        if (bed.getString("status") != "LOCKED" ||
+                            bed.getString("activeBookingId") != document.id ||
+                            bed.getString("lockedByStudentId") != studentId
+                        ) return@runTransaction false
+
+                        transaction.update(
+                            bedRef,
+                            mapOf(
+                                "status" to "AVAILABLE",
+                                "activeBookingId" to FieldValue.delete(),
+                                "lockedByStudentId" to FieldValue.delete(),
+                                "expectedAvailableDate" to "",
+                                "expectedAvailableAt" to null,
+                                "updatedAt" to Timestamp.now()
+                            )
+                        )
+                        true
+                    }.await()
+                }
+            }
+        }
+
         private suspend fun retryCancelledBookingBedReleases(
             field: String,
             uid: String
@@ -419,6 +564,14 @@
                     runCatching {
                         retryCancelledBookingBedReleases(field, uid)
                     }
+                }
+                // Expire only genuinely unpaid bookings; submitted attempts stay
+                // locked for owner review even after the displayed deadline.
+                runCatching {
+                    expireDueTokenPayments(field, uid)
+                }
+                runCatching {
+                    releaseExpiredTokenPaymentBeds(field, uid)
                 }
                 // Keep the existing scheduled bed-release check independent:
                 // a cancellation-recovery error must not block normal releases.

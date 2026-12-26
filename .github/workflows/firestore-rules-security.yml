@@ -10,6 +10,7 @@ on:
       - "fix/**"
       - "release/**"
       - "ui/**"
+      - "work/**"
   pull_request:
     branches:
       - master
@@ -42,6 +43,12 @@ jobs:
       - name: Install test dependencies
         working-directory: firestore-tests
         run: npm install --no-audit --no-fund
+
+      - name: Validate backup and restore utility syntax
+        working-directory: firestore-tests
+        run: |
+          node --check backup/firestore-backup.mjs
+          node --check backup/firestore-restore.mjs
 
       - name: Run Firestore rules tests and inspect evaluator diagnostics
         working-directory: firestore-tests
