@@ -1,4 +1,4 @@
-*.iml
+﻿*.iml
 .gradle
 /local.properties
 /.idea/caches
@@ -17,3 +17,9 @@ local.properties
 # Local Firestore exports contain private user and payment data.
 /backups/
 /splitstay-firestore-backup*.json
+
+# SplitStay admin web local configuration and build output
+/admin-web/node_modules/
+/admin-web/dist/
+/admin-web/.env.local
+/admin-web/.env.*.local
